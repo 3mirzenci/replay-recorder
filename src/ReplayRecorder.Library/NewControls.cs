@@ -110,11 +110,15 @@ sealed class SoundShape : FrameworkElement
         dc.DrawRectangle(Brushes.White, null, new Rect(w * 0.54, -4, 2, h + 8));
     }
 
-    /// <summary>Accent frame with solid ends to grab.</summary>
+    /// <summary>Accent frame with solid ends to grab, each marked with an upright line.</summary>
     public static void DrawFrame(DrawingContext dc, Brush accent, Rect r)
     {
         var inner = new Rect(r.X + 10, r.Y + 2, Math.Max(0, r.Width - 20), Math.Max(0, r.Height - 4));
         dc.DrawGeometry(accent, null, new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(r, 7, 7), new RectangleGeometry(inner)));
+        var grip = (Brush)Application.Current.FindResource("OnAccent");
+        double gripH = Math.Min(28, r.Height * 0.4), y = r.Y + (r.Height - gripH) / 2;
+        foreach (var x in new[] { r.X + 5, r.Right - 5 })
+            dc.DrawRoundedRectangle(grip, null, new Rect(x - 1, y, 2, gripH), 1, 1);
     }
 
     /// <summary>
