@@ -235,7 +235,7 @@ public static class Lang
         ["Pick any colour"] = "İstediğin rengi seç",
         ["Custom…"] = "Özel…",
         ["Use colour"] = "Rengi kullan", ["Custom colour"] = "Özel renk", ["Colour code"] = "Renk kodu",
-        ["This colour may be hard to see on the dark background."] = "Bu renk koyu arka planda zor görünebilir.",
+        ["Dark accent colours can be hard to see."] = "Koyu vurgu renkleri zor görünebilir.",
         ["Amber"] = "Kehribar", ["Blue"] = "Mavi", ["Cyan"] = "Camgöbeği", ["Green"] = "Yeşil", ["Orange"] = "Turuncu",
         ["Pink"] = "Pembe", ["Red"] = "Kırmızı", ["Violet"] = "Mor",
         ["Modern"] = "Modern",

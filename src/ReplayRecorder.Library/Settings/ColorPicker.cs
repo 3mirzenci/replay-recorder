@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 
 namespace ReplayRecorder.Library;
@@ -22,13 +23,17 @@ static class ColorPicker
 
         // Colour square: hue underneath, white fading in from the left, black from the bottom.
         var hueFill = new SolidColorBrush();
-        Rectangle Layer(Brush fill) => new() { Width = W, Height = H, RadiusX = 6, RadiusY = 6, Fill = fill };
+        Rectangle Layer(Brush fill) => new() { Width = W, Height = H, Fill = fill };
         var svMark = new Ellipse { Width = 14, Height = 14, Stroke = Brushes.White, StrokeThickness = 2, IsHitTestVisible = false };
         var square = new Canvas { Width = W, Height = H, Background = Brushes.Transparent, Cursor = Cursors.Cross, Children =
         {
-            Layer(hueFill),
-            Layer(new LinearGradientBrush(Colors.White, Color.FromArgb(0, 255, 255, 255), 0)),
-            Layer(new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Colors.Black, 90)),
+            // Rounded once around all layers: rounding each one let white show at the corners.
+            new Canvas { Width = W, Height = H, Clip = new RectangleGeometry(new Rect(0, 0, W, H), 6, 6), Children =
+            {
+                Layer(hueFill),
+                Layer(new LinearGradientBrush(Colors.White, Color.FromArgb(0, 255, 255, 255), 0)),
+                Layer(new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Colors.Black, 90)),
+            } },
             svMark,
         } };
 
@@ -41,17 +46,20 @@ static class ColorPicker
             hueMark,
         } };
 
-        var code = new TextBox { Style = (Style)owner.FindResource("Field"), Width = 100, MaxLength = 7, FontFamily = (FontFamily)owner.FindResource("NumFont"), VerticalAlignment = VerticalAlignment.Center };
-        var warn = new TextBlock { Text = "This colour may be hard to see on the dark background.".T(), Foreground = Res("Subtle"), FontSize = 12, Margin = new Thickness(0, 12, 0, 0), TextWrapping = TextWrapping.Wrap };
+        var code = new TextBox { Style = (Style)owner.FindResource("Field"), Width = 100, Height = 34, Padding = new Thickness(6, 3, 6, 3), VerticalContentAlignment = VerticalAlignment.Center, MaxLength = 7, FontFamily = (FontFamily)owner.FindResource("NumFont"), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Colour code".T() };
+        System.Windows.Automation.AutomationProperties.SetName(code, "Colour code".T());
+        // Always takes its space and only fades: adding it later resized the window, which flashed.
+        var warn = new TextBlock { Text = "Dark accent colours can be hard to see.".T(), Foreground = Res("Subtle"), FontSize = 12, Margin = new Thickness(0, 10, 0, 0), Opacity = 0 };
+        bool warned = false;
         // The "Use colour" button is drawn in the picked colour, so it doubles as the preview.
-        var ok = new Button { Content = "Use colour".T(), Style = (Style)owner.FindResource("AccentBtn"), IsDefault = true, MinWidth = 90, Margin = new Thickness(8, 0, 0, 0) };
+        var okText = new TextBlock { Text = "Use colour".T() };
+        var ok = new Button { Content = okText, Style = (Style)owner.FindResource("AccentBtn"), IsDefault = true, MinWidth = 90, Margin = new Thickness(8, 0, 0, 0) };
         var cancel = new Button { Content = "Cancel".T(), Style = (Style)owner.FindResource("GhostBtn"), IsCancel = true, MinWidth = 90 };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { cancel, ok } };
         DockPanel.SetDock(buttons, Dock.Right);
-        var codeRow = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 18, 0, 0), Children =
+        var codeRow = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 10, 0, 0), Children =
         {
             buttons,
-            new TextBlock { Text = "Colour code".T(), Foreground = Res("Subtle"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) },
             code,
         } };
 
@@ -66,11 +74,11 @@ static class ColorPicker
             Canvas.SetLeft(hueMark, h / 360 * W - 7); Canvas.SetTop(hueMark, 1);
             ok.Background = ok.BorderBrush = new SolidColorBrush(c);
             // Same rule the app uses for text on the accent.
-            ok.Foreground = ColorContrast.DarkTextOn(c.R, c.G, c.B)
+            okText.Foreground = ColorContrast.DarkTextOn(c.R, c.G, c.B)
                 ? new SolidColorBrush(Color.FromRgb(ColorContrast.DarkR, ColorContrast.DarkG, ColorContrast.DarkB)) : Brushes.White;
             // Accent marks (icons, selection) need 3:1 against the window background to be seen.
-            warn.Visibility = ColorContrast.Ratio(ColorContrast.Luminance(c.R, c.G, c.B), ColorContrast.Luminance(bg.R, bg.G, bg.B)) < 3
-                ? Visibility.Visible : Visibility.Collapsed;
+            bool dark = ColorContrast.Ratio(ColorContrast.Luminance(c.R, c.G, c.B), ColorContrast.Luminance(bg.R, bg.G, bg.B)) < 3;
+            if (dark != warned) warn.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation((warned = dark) ? 1 : 0, TimeSpan.FromMilliseconds(150)));
             if (!typing) code.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
         }
 
@@ -101,7 +109,7 @@ static class ColorPicker
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ShowInTaskbar = false,
         };
-        DialogFrame.Apply(win, new StackPanel { Children = { square, hueBar, codeRow, warn } });
+        DialogFrame.Apply(win, new StackPanel { Children = { square, hueBar, warn, codeRow } });
         ok.Click += (_, _) => win.DialogResult = true;
         Show();
         win.Loaded += (_, _) => { code.Focus(); code.SelectAll(); };
