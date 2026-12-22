@@ -98,10 +98,17 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="b" Background="Transparent" CornerRadius="7" Padding="8,7"><ContentPresenter/></Border>
+                        <Grid>
+                            <Border x:Name="b" Background="Transparent" CornerRadius="7" Padding="8,7"><ContentPresenter/></Border>
+                            <Border x:Name="bar" Width="3" Height="26" CornerRadius="1.5" HorizontalAlignment="Left" Background="{DynamicResource Accent}" Visibility="Collapsed"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Card}"/></Trigger>
-                            <Trigger Property="Tag" Value="on"><Setter TargetName="b" Property="Background" Value="{DynamicResource Line}"/></Trigger>
+                            <Trigger Property="Tag" Value="on">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Line}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="bar" Property="Visibility" Value="Visible"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -265,7 +272,7 @@
                         <TextBlock Text="{Binding RowDetail}" Style="{StaticResource Muted}"/>
                     </StackPanel>
                 </StackPanel>
-                <local:SoundShape Grid.Column="2" Height="38" Levels="{Binding Shape}" Margin="0,0,16,0"/>
+                <local:SoundShape x:Name="shape" Grid.Column="2" Height="38" Levels="{Binding Shape}" Margin="0,0,16,0"/>
                 <TextBlock Grid.Column="3" Text="{Binding DurationText}" Style="{StaticResource Muted}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="4,0,0,0"/>
                 <Border x:Name="star" Grid.Column="4" Width="34" Height="34" HorizontalAlignment="Left" Background="Transparent" Cursor="Hand" ToolTip="Favorite"
                         PreviewMouseLeftButtonDown="Star_Down" TextElement.Foreground="{DynamicResource Subtle}">
@@ -275,14 +282,17 @@
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsFavorite}" Value="True">
                     <Setter TargetName="starIcon" Property="Filled" Value="True"/>
-                    <Setter TargetName="star" Property="TextElement.Foreground" Value="{DynamicResource Text}"/>
+                    <Setter TargetName="star" Property="TextElement.Foreground" Value="{DynamicResource Accent}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsNew}" Value="True"><Setter TargetName="newBadge" Property="Visibility" Value="Visible"/></DataTrigger>
                 <DataTrigger Binding="{Binding IsScrubbing}" Value="True">
                     <Setter TargetName="scrub" Property="Visibility" Value="Visible"/>
                     <Setter TargetName="scrubBar" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
-                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="check" Property="Opacity" Value="1"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="check" Property="Opacity" Value="1"/>
+                    <Setter TargetName="shape" Property="Fill" Value="{DynamicResource Accent}"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="multi"><Setter TargetName="check" Property="Opacity" Value="1"/></DataTrigger>
                 <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                     <Setter TargetName="check" Property="Opacity" Value="1"/>
@@ -290,6 +300,7 @@
                     <Setter TargetName="check" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                     <Setter TargetName="checkMark" Property="Visibility" Value="Visible"/>
                     <Setter TargetName="name" Property="Foreground" Value="{DynamicResource Accent}"/>
+                    <Setter TargetName="shape" Property="Fill" Value="{DynamicResource Accent}"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -632,8 +643,7 @@
                     <ScrollViewer x:Name="HomePage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Focusable="False">
                         <StackPanel Margin="24,22,0,28">
                             <DockPanel Margin="0,0,14,12">
-                                <Button x:Name="AllClipsBtn" DockPanel.Dock="Right" Style="{StaticResource PlainBtn}" Click="AllClips_Click"><TextBlock Text="All clips" Style="{StaticResource Muted}" Margin="4"/></Button>
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,10,0">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button Style="{StaticResource ShelfArrow}" Tag="{Binding ElementName=NightShelf}" CommandParameter="-1" Click="Shelf_Click" ToolTip="Back"><local:Ico Data="{StaticResource IcoLeft}"/></Button>
                                     <Button Style="{StaticResource ShelfArrow}" Tag="{Binding ElementName=NightShelf}" CommandParameter="1" Click="Shelf_Click" ToolTip="Further"><local:Ico Data="{StaticResource IcoRight}"/></Button>
                                 </StackPanel>
@@ -720,7 +730,7 @@
                                                 <Button Style="{StaticResource PlainBtn}" Width="292" Margin="0,0,14,0" Click="Loud_Click" ToolTip="Opens the clip at this moment">
                                                     <StackPanel>
                                                         <local:Pic Path="{Binding Clip.ThumbFile}" Height="164" CornerRadius="7" Decode="400"/>
-                                                        <local:SoundShape Levels="{Binding Clip.Shape}" Height="34" Margin="0,8,0,0"/>
+                                                        <local:SoundShape Levels="{Binding Clip.Shape}" Fill="{DynamicResource Accent}" Height="34" Margin="0,8,0,0"/>
                                                         <DockPanel Margin="0,7,0,0">
                                                             <TextBlock Text="{Binding Clip.Game}" FontWeight="SemiBold" FontSize="14" MaxWidth="150" TextTrimming="CharacterEllipsis"/>
                                                             <TextBlock Text="{Binding When}" Style="{StaticResource Muted}" Margin="4,0,0,0"/>
@@ -918,13 +928,14 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <DockPanel LastChildFill="False" VerticalAlignment="Center">
-                    <Button Style="{StaticResource PillIcon}" Click="Back_Click" ToolTip="Back to library (Esc)"><local:Ico Data="{StaticResource IcoBack}"/></Button>
-                    <StackPanel x:Name="InfoText" Margin="14,0,18,0" VerticalAlignment="Center">
+                    <StackPanel x:Name="InfoText" Margin="0,0,18,0" VerticalAlignment="Center">
                         <TextBlock x:Name="InfoTitle" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
                         <TextBlock x:Name="InfoSub" Style="{StaticResource Muted}" ToolTip="{Binding Text, ElementName=PlayerSubtitle}"/>
                     </StackPanel>
                     <Button Style="{StaticResource PillIcon}" Click="InfoRename_Click" ToolTip="Rename (F2)"><local:Ico Data="{StaticResource IcoPen}"/></Button>
-                    <Button Style="{StaticResource PillIcon}" Click="InfoStar_Click" Margin="10,0,0,0" ToolTip="Favorite"><local:Ico x:Name="InfoStarIcon" Data="{StaticResource IcoStar}"/></Button>
+                    <Button Style="{StaticResource PillIcon}" Click="InfoStar_Click" Margin="10,0,0,0" ToolTip="Favorite"><local:Ico x:Name="InfoStarIcon" Data="{StaticResource IcoStar}">
+                        <local:Ico.Style><Style TargetType="local:Ico"><Style.Triggers><Trigger Property="Filled" Value="True"><Setter Property="TextElement.Foreground" Value="{DynamicResource Accent}"/></Trigger></Style.Triggers></Style></local:Ico.Style>
+                    </local:Ico></Button>
                     <Button Style="{StaticResource PillIcon}" Click="InfoMore_Click" Margin="10,0,0,0" ToolTip="More">
                         <Button.ContextMenu>
                             <ContextMenu>
@@ -943,7 +954,7 @@
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0">
                     <TextBlock x:Name="InfoTime" MinWidth="56" TextAlignment="Right" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
                     <Button Style="{StaticResource BareIcon}" Margin="10,0" Click="StepBack_Click" ToolTip="Previous frame (←)" Foreground="{DynamicResource Text}"><local:Ico Data="{StaticResource IcoPrev}"/></Button>
-                    <Button Style="{StaticResource PlayBtnNew}" Width="44" Height="44" Background="White" Foreground="Black" Click="Play_Click" ToolTip="Play / pause (Space)"><local:Ico x:Name="InfoPlay" Data="{StaticResource IcoPlay}" Filled="True" Width="24" Height="24"/></Button>
+                    <Button Style="{StaticResource PlayBtnNew}" Width="44" Height="44" Click="Play_Click" ToolTip="Play / pause (Space)"><local:Ico x:Name="InfoPlay" Data="{StaticResource IcoPlay}" Filled="True" Width="24" Height="24"/></Button>
                     <Button Style="{StaticResource BareIcon}" Margin="10,0" Click="StepFwd_Click" ToolTip="Next frame (→)" Foreground="{DynamicResource Text}"><local:Ico Data="{StaticResource IcoNext}"/></Button>
                     <TextBlock x:Name="InfoTotal" MinWidth="56" Style="{StaticResource Muted}" FontSize="17" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
                 </StackPanel>

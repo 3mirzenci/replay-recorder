@@ -148,7 +148,7 @@ public partial class MainWindow
     {
         PlaceNav();
         // The name gives way, never the four round buttons (42 px, 10 apart) beside it.
-        InfoText.MaxWidth = Math.Max(0, InfoRow.ColumnDefinitions[0].ActualWidth - 4 * 42 - 2 * 10 - 14 - 18);
+        InfoText.MaxWidth = Math.Max(0, InfoRow.ColumnDefinitions[0].ActualWidth - 3 * 42 - 2 * 10 - 18);
     }
 
     /// <summary>With a clip open the panel on the left is a strip of icons as tall as the video and the row under it.</summary>
@@ -228,13 +228,17 @@ public partial class MainWindow
 
     // ================================================================== panel on the left
 
+    const string AllId = "*", BackId = "<"; // no game can be called that: names are folders
+
     void BuildNav()
     {
         if (!App.NewLook) return;
         NavItems.Children.Clear();
         if (SettingsOpen) { BuildSettingsNav(); return; }
         int favorites = _items.Count(i => i.IsFavorite);
+        NavItems.Children.Add(NavButton(NavIcon("IcoBack", true), "Back to clips".T(), null, BackId, () => CloseClip()));
         NavItems.Children.Add(NavButton(NavIcon("IcoHome", true), "Home".T(), null, "", GoHome));
+        NavItems.Children.Add(NavButton(NavIcon("IcoGrid", true), "All clips".T(), Count(_items.Count), AllId, () => GoToList("")));
         NavItems.Children.Add(NavButton(NavIcon("IcoStar", true), "Favorites".T(), favorites > 0 ? Count(favorites) : "Star a clip to keep it here".T(), FavKey, () => GoToList(FavKey)));
         if (_items.Count > 0) NavItems.Children.Add(NavHeading("Games".T()));
         foreach (var g in Games())
@@ -284,16 +288,20 @@ public partial class MainWindow
         string? now = SettingsOpen ? _settingsPage!.Page
             : ClipOpen ? _current?.Game
             : _search.Length > 0 ? null
-            : _home ? "" : _gameFilter.Length == 0 ? null : _gameFilter;
+            : _home ? "" : _gameFilter.Length == 0 ? AllId : _gameFilter;
         foreach (UIElement e in NavItems.Children)
         {
             if (e is not Button b) { e.Visibility = ClipOpen ? Visibility.Collapsed : Visibility.Visible; continue; }
+            if ((string)b.DataContext == BackId) b.Visibility = ClipOpen ? Visibility.Visible : Visibility.Collapsed;
             b.Tag = (string)b.DataContext == now ? "on" : null;
-            ((DockPanel)b.Content).Children[1].Visibility = ClipOpen ? Visibility.Collapsed : Visibility.Visible;
+            var text = (StackPanel)((DockPanel)b.Content).Children[1];
+            text.Visibility = ClipOpen ? Visibility.Collapsed : Visibility.Visible;
+            ((TextBlock)text.Children[0]).SetResourceReference(TextBlock.ForegroundProperty, b.Tag != null ? "Accent" : "Text");
             b.Padding = new Thickness(0);
             b.HorizontalContentAlignment = HorizontalAlignment.Left;
             ToolTipService.SetIsEnabled(b, ClipOpen);
         }
+        if (ClipOpen) NavScroll.ScrollToTop(); // the way back stays in the corner
         PlaceNav();
     }
 
@@ -347,7 +355,6 @@ public partial class MainWindow
     List<GameEntry> Games() => _items.GroupBy(i => i.Game).Select(g => new GameEntry(g.Key, g.Count()))
         .OrderByDescending(g => g.Count).ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
-    void AllClips_Click(object sender, RoutedEventArgs e) => GoToList("");
     void Cover_Click(object sender, RoutedEventArgs e) => GoToList(((CoverCard)((FrameworkElement)sender).DataContext).Name);
     void Loud_Click(object sender, RoutedEventArgs e) { var l = (LoudCard)((FrameworkElement)sender).DataContext; OpenClip(l.Clip, at: l.Start); }
 
