@@ -43,7 +43,7 @@ Nothing is injected into games, so it's safe with anti-cheats like Vanguard and 
 - **Fullscreen:** the button next to the frame steps, or **F**, shows just the video with a see-through bar for play/pause, seeking and the volumes. Esc or F comes back.
 - **Undo:** deleted clips can be brought back for 10 seconds with the Undo bar.
 - **Auto-delete** (off by default, Settings → Folders and storage): clips older than a number of days you pick are deleted for good. Favorites are always kept, and so are clips you renamed and any other videos in the folder: only the recorder's own date-stamped clips are touched.
-- **Looks:** Modern (default) or Classic in grey or blue-grey, with your own accent colour (Settings → General).
+- **Looks:** Modern (default), New (a home page, your games on the left) or Classic in grey or blue-grey, with your own accent colour (Settings → General).
 - **First run:** the library opens a short setup to pick the save hotkey, the screen and the mic, with a live mic level bar.
 - **Large libraries stay light:** thumbnails are only loaded for clips on or near the screen. With 1000 clips the library opens in about 2 s and uses about 250 MB.
 - **English and Turkish**, switchable live in Settings without a restart.
@@ -240,7 +240,7 @@ Open them from the tray menu (*Settings…*) or the ⚙ button at the top right 
 | `ClipsFolder` / `BufferFolder` | Where clips and the rolling buffer go |
 | `AutoDelete` / `AutoDeleteDays` | `true` deletes the recorder's own clips older than this many days (default 30); favorites are kept |
 | `BufferInRam` | `true` keeps the replay buffer in memory instead of on disk |
-| `Theme` / `AccentColor` | `aurora` (Modern, default), `windows` (Classic grey) or `amber` (Classic blue-grey); accent as `#RRGGBB`, or empty for the look's own |
+| `Theme` / `AccentColor` | `aurora` (Modern, default), `new` (New), `windows` (Classic grey) or `amber` (Classic blue-grey); accent as `#RRGGBB`, or empty for the look's own |
 | `Language` | `en` or `tr` |
 | `GameNames` | Map of exe name to folder name (e.g. `"cs2.exe": "CS2"`) |
 
