@@ -433,6 +433,7 @@ public partial class MainWindow : Window
             }
         }
         ClipEdits.Move(c.Path, target);
+        _index.Renamed(c.Path, target);
         Log.Info($"Renamed {c.Path} -> {target}");
         SyncWithDisk();
         return _items.FirstOrDefault(i => string.Equals(i.Path, target, StringComparison.OrdinalIgnoreCase));

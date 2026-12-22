@@ -364,9 +364,24 @@ public sealed class ClipIndex
         catch (Exception ex) { Log.Warn($"Thumbnail cleanup: {ex.Message}"); }
     }
 
-    static string ThumbFile(FileInfo fi)
+    /// <summary>Keeps a renamed clip's details, pictures and sound levels, which are stored under its path.</summary>
+    public void Renamed(string oldPath, string newPath)
     {
-        var key = $"{fi.FullName.ToLowerInvariant()}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
+        try
+        {
+            if (_cache.TryRemove(oldPath, out var e)) _cache[newPath] = e;
+            var fi = new FileInfo(newPath); // renaming changes neither size nor date
+            string from = System.IO.Path.GetFileNameWithoutExtension(ThumbFile(fi, oldPath)), to = System.IO.Path.GetFileNameWithoutExtension(ThumbFile(fi));
+            if (from == to || !Directory.Exists(Paths.ThumbFolder)) return;
+            foreach (var f in Directory.GetFiles(Paths.ThumbFolder, from + "*"))
+                File.Move(f, System.IO.Path.Combine(Paths.ThumbFolder, to + System.IO.Path.GetFileName(f)[from.Length..]), true);
+        }
+        catch (Exception ex) { Log.Warn($"Keeping the pictures of a renamed clip failed, they're made again: {ex.Message}"); }
+    }
+
+    internal static string ThumbFile(FileInfo fi, string? path = null)
+    {
+        var key = $"{(path ?? fi.FullName).ToLowerInvariant()}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
         var hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key)))[..16];
         return System.IO.Path.Combine(Paths.ThumbFolder, hash + ".jpg");
     }

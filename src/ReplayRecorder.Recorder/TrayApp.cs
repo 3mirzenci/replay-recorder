@@ -79,6 +79,7 @@ sealed class TrayApp : ApplicationContext
         _engine.Start();
         if (!_settings.SetupDone) OpenLibrary(); // first run: the library shows the setup
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
         _storageTimer = new System.Threading.Timer(_ => CheckStorage(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(30));
         Task.Run(Updater.CleanupDownloads); // the installer that updated us is done by now
         if (Updater.JustUpdatedFrom("recorder") is { } from)
@@ -114,6 +115,7 @@ sealed class TrayApp : ApplicationContext
         try
         {
             var file = await Updater.DownloadAsync(u);
+            if (_engine.IsRecording) throw new InvalidOperationException("Stop the full recording first, then install the update.".T()); // started meanwhile
             _tray.ShowBalloonTip(3000, "Replay Recorder", "Installing the update. The recorder restarts by itself in a few seconds.".T(), ToolTipIcon.Info);
             await Task.Delay(1500);
             Updater.Install(file, reopenLibrary: false);
@@ -169,7 +171,7 @@ sealed class TrayApp : ApplicationContext
     {
         if (_paused || !_engine.Running)
         {
-            Log.Warn($"Save ignored: {(_paused ? "paused" : "capture not running")}");
+            NotRecording();
             return;
         }
         var game = GameDetector.Detect(_settings.GameNames);
@@ -201,9 +203,21 @@ sealed class TrayApp : ApplicationContext
         ApplyPendingSettings();
     }
 
+    /// <summary>A hotkey was pressed while nothing is being captured: say so, or it's only noticed when the clip is missing.</summary>
+    void NotRecording()
+    {
+        Log.Warn($"Hotkey ignored: {(_paused ? "paused" : "capture not running")}");
+        if (_settings.PlaySaveSound) SaveSound.Failed();
+        Notify("Not recording".T(), (_paused ? "Paused: resume from the tray icon" : "See the log for details").T(), Red, CaptureScreenBounds());
+    }
+
+    bool _savingRecording;
+
     async void ToggleRecording()
     {
-        if (_paused || !_engine.Running) return;
+        if (_savingRecording) return;
+        // A recording whose save failed can still be saved after capture has stopped.
+        if (!_engine.IsRecording && (_paused || !_engine.Running)) { NotRecording(); return; }
         var screen = CaptureScreenBounds();
         if (!_engine.IsRecording)
         {
@@ -211,31 +225,43 @@ sealed class TrayApp : ApplicationContext
             _engine.StartRecording(game);
             Notify("Recording started".T(), "{0} · press {1} to stop".T(game, _settings.ToggleRecordingHotkey), Red, screen);
         }
-        else
-        {
-            Notify("Saving recording…".T(), "", Grey, screen);
-            var path = await _engine.StopRecordingAsync();
-            if (_settings.PlaySaveSound) { if (path != null) SaveSound.Saved(); else SaveSound.Failed(); }
-            if (path != null) Notify("Recording saved".T(), Path.GetFileName(path), Green, screen);
-            else Notify("Recording not saved".T(), "See the log for details".T(), Red, screen);
-        }
+        else await SaveRecording();
         RefreshUi();
         ApplyPendingSettings();
     }
 
-    void TogglePause()
+    /// <summary>Ends the full recording; false if it couldn't be saved and is still running.</summary>
+    async Task<bool> SaveRecording()
     {
+        var screen = CaptureScreenBounds();
+        _savingRecording = true;
+        Notify("Saving recording…".T(), "", Grey, screen);
+        var path = await _engine.StopRecordingAsync();
+        _savingRecording = false;
+        if (_settings.PlaySaveSound) { if (path != null) SaveSound.Saved(); else SaveSound.Failed(); }
+        if (path != null) Notify("Recording saved".T(), Path.GetFileName(path), Green, screen);
+        else Notify("Recording not saved".T(), (_engine.IsRecording ? "Still recording: stop again to retry" : "See the log for details").T(), Red, screen);
+        return !_engine.IsRecording;
+    }
+
+    async void TogglePause()
+    {
+        if (_savingRecording) return;
+        if (_engine.IsRecording && !await SaveRecording()) return;
         _paused = !_paused;
         if (_paused) _engine.Stop(); else _engine.Start();
         RefreshUi();
+        ApplyPendingSettings();
     }
 
     void ToggleStartup()
     {
         Autostart.Set(!Autostart.IsEnabled);
         _startupItem.Checked = Autostart.IsEnabled;
-        _settings.StartWithWindows = Autostart.IsEnabled;
-        SaveSettingsQuietly();
+        // Into the newest settings: ours are old while changes from the library wait for a recording to end.
+        var s = Settings.Read(Paths.SettingsFile) ?? _settings;
+        s.StartWithWindows = _settings.StartWithWindows = Autostart.IsEnabled;
+        s.Save();
     }
 
     void OpenLibrary()
@@ -258,8 +284,11 @@ sealed class TrayApp : ApplicationContext
         Process.Start(new ProcessStartInfo("notepad.exe", $"\"{Paths.SettingsFile}\"") { UseShellExecute = true });
     }
 
-    void Quit()
+    async void Quit()
     {
+        if (_engine.IsRecording && !await SaveRecording() &&
+            MessageBox.Show("The full recording couldn't be saved. Quit anyway and lose it?".T(), "Replay Recorder",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         _tray.Visible = false;
         ExitThread();
     }
@@ -275,21 +304,12 @@ sealed class TrayApp : ApplicationContext
         };
         FileSystemEventHandler h = (_, _) =>
         {
-            if (_ignoreSettingsChange) return;
             _reloadDebounce?.Dispose();
             _reloadDebounce = new System.Threading.Timer(_ => _ui.Post(_ => ReloadSettings(), null), null, 700, Timeout.Infinite);
         };
         _settingsWatcher.Changed += h;
         _settingsWatcher.Created += h;
         _settingsWatcher.Renamed += (s, e) => h(s, e);
-    }
-
-    volatile bool _ignoreSettingsChange;
-
-    void SaveSettingsQuietly()
-    {
-        _ignoreSettingsChange = true;
-        try { _settings.Save(); } finally { Task.Delay(1500).ContinueWith(_ => _ignoreSettingsChange = false); }
     }
 
     bool _reloadPending;
@@ -308,6 +328,9 @@ sealed class TrayApp : ApplicationContext
         if (e.Mode == Microsoft.Win32.PowerModes.Resume) _ui.Post(_ => RestartAfterWake(), null);
     }
 
+    // shortcut: Windows only waits a few seconds at shutdown, so a very long recording may not make it; block the shutdown if that ever happens.
+    void OnSessionEnding(object? sender, Microsoft.Win32.SessionEndingEventArgs e) => _engine.StopRecordingAsync().GetAwaiter().GetResult();
+
     void RestartAfterWake()
     {
         if (_paused || !_engine.Running) { _wakeRestartPending = false; return; } // starts fresh when resumed anyway
@@ -320,7 +343,7 @@ sealed class TrayApp : ApplicationContext
 
     void ReloadSettings()
     {
-        var next = Settings.Load();
+        if (Settings.Read(Paths.SettingsFile) is not { } next) return; // unreadable: keep what we have, not the defaults
         if (Lang.Use(next.Language))
         {
             foreach (ToolStripItem item in _menu.Items) item.Text = Lang.Retranslate(item.Text ?? "");
@@ -444,6 +467,7 @@ sealed class TrayApp : ApplicationContext
         if (disposing)
         {
             Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
             _exportCleanup.Dispose();
             _settingsWatcher?.Dispose();
             _hotkeys.Dispose();

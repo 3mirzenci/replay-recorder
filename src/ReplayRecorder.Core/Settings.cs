@@ -113,23 +113,24 @@ public sealed class Settings
 
     public static Settings Load()
     {
-        try
-        {
-            if (File.Exists(Paths.SettingsFile))
-            {
-                var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(Paths.SettingsFile), Json);
-                if (s != null) return s.Normalized();
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Warn($"Settings file unreadable, using defaults: {ex.Message}");
-        }
+        if (Read(Paths.SettingsFile) is { } s) return s;
         var d = new Settings();
         // Only create the file when there is none: a file that failed to parse (a typo from a hand
         // edit, or read mid-save) is kept so it can be fixed instead of being wiped with defaults.
         if (!File.Exists(Paths.SettingsFile)) { d.SetupDone = false; d.Save(); } // first run ever
         return d;
+    }
+
+    /// <summary>The settings in the file, or null if there is none or it can't be read.</summary>
+    public static Settings? Read(string file)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try { return File.Exists(file) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(file), Json)?.Normalized() : null; }
+            // Locked for a moment (antivirus, a backup, the other app saving): defaults now could end up saved over the real ones.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 10) { Thread.Sleep(50); }
+            catch (Exception ex) { Log.Warn($"Settings file unreadable: {ex.Message}"); return null; }
+        }
     }
 
     public void Save()

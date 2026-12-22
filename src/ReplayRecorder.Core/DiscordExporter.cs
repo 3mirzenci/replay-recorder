@@ -359,6 +359,7 @@ public static class DiscordExporter
         foreach (var x in args) psi.ArgumentList.Add(x);
         using var p = Process.Start(psi)!;
         ChildProcesses.Track(p);
+        try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { } // a game running meanwhile goes first
         var err = new StringBuilder();
         var errTask = Task.Run(async () =>
         {

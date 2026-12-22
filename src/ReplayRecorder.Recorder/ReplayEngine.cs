@@ -101,11 +101,18 @@ sealed class ReplayEngine : IDisposable
 
     public void Start() { Interlocked.Increment(ref _generation); StartCore(); }
 
-    public void Stop() { Interlocked.Increment(ref _generation); StopCore(); }
+    /// <summary>Stops capture. A full recording still running is saved first: its pieces don't survive a stop.</summary>
+    public void Stop()
+    {
+        Interlocked.Increment(ref _generation);
+        StopRecordingAsync().GetAwaiter().GetResult();
+        StopCore();
+    }
 
     void StartCore()
     {
         _stopping = false;
+        EndRecording(); // a new timeline, and the old pieces go
         if (Ffmpeg.FfmpegPath == null) { Fail(Ffmpeg.InstallHint.T()); return; }
 
         Display = Displays.Pick(_s.Monitor);
@@ -258,8 +265,9 @@ sealed class ReplayEngine : IDisposable
         ThreadPool.QueueUserWorkItem(_ =>
         {
             // The restart empties the pieces folder: save a full recording so far, then carry on in a new file.
-            string? recGame = IsRecording ? _recordingGame : null;
-            if (recGame != null)
+            // One the user was already stopping only has to finish saving.
+            string? recGame = IsRecording && _recordingSave is not { IsCompleted: false } ? _recordingGame : null;
+            if (IsRecording)
             {
                 var saved = StopRecordingAsync().GetAwaiter().GetResult();
                 Log.Warn($"Capture stopped during a full recording; saved the part so far: {saved ?? "(nothing on disk)"}");
@@ -520,16 +528,18 @@ sealed class ReplayEngine : IDisposable
         var file = Path.Combine(_runDir, "segments.csv");
         if (!File.Exists(file)) return;
         using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        if (fs.Length <= _segListPos) return;
-        fs.Seek(_segListPos, SeekOrigin.Begin);
-        using var sr = new StreamReader(fs);
-        var text = sr.ReadToEnd();
-        int lastNl = text.LastIndexOf('\n');
-        if (lastNl < 0) return; // partial line; read it next time
-        _segListPos += System.Text.Encoding.UTF8.GetByteCount(text.AsSpan(0, lastNl + 1));
-        lock (_segLock)
+        lock (_segLock) // housekeeping and a save both read: the same lines must not be taken twice
+        {
+            if (fs.Length <= _segListPos) return;
+            fs.Seek(_segListPos, SeekOrigin.Begin);
+            using var sr = new StreamReader(fs);
+            var text = sr.ReadToEnd();
+            int lastNl = text.LastIndexOf('\n');
+            if (lastNl < 0) return; // partial line; read it next time
+            _segListPos += System.Text.Encoding.UTF8.GetByteCount(text.AsSpan(0, lastNl + 1));
             foreach (var (name, start, end) in SegmentList.Parse(text[..lastNl]))
                 _segments.Add(new Segment(Path.Combine(_runDir, name), start, end));
+        }
     }
 
     // ------------------------------------------------------------------ RAM mode: split the TS stream
@@ -628,21 +638,47 @@ sealed class ReplayEngine : IDisposable
         StatusChanged?.Invoke();
     }
 
-    public async Task<string?> StopRecordingAsync()
+    readonly object _recordingGate = new();
+    Task<string?>? _recordingSave;
+
+    /// <summary>
+    /// Saves the full recording and ends it; null if that failed or there was none. After a failure
+    /// <see cref="IsRecording"/> stays true: recording goes on with its pieces kept, so stopping again retries.
+    /// </summary>
+    public Task<string?> StopRecordingAsync()
     {
-        if (_recordingStart is not double start) return null;
+        lock (_recordingGate)
+        {
+            if (_recordingStart is not double start) return Task.FromResult<string?>(null);
+            if (_recordingSave is { IsCompleted: false } running) return running;
+            // Task.Run: Stop blocks the UI thread on this, so it must not need that thread.
+            return _recordingSave = Task.Run(() => SaveRecordingAsync(start));
+        }
+    }
+
+    void EndRecording()
+    {
+        if (!IsRecording) return;
+        _recordingStart = null;
+        _recordingSignal?.Dispose();
+        _recordingSignal = null;
+        StatusChanged?.Invoke();
+    }
+
+    async Task<string?> SaveRecordingAsync(double start)
+    {
         double stop = Now;
         Interlocked.Increment(ref _savesInFlight);
         try
         {
             var segs = await WaitForSegmentsAsync(stop, s => s.End > start);
-            _recordingStart = null;
-            _recordingSignal?.Dispose();
-            _recordingSignal = null;
-            StatusChanged?.Invoke();
-            if (segs.Count == 0) return null;
-            return (await JoinAsync(segs, _recordingGame, " (recording)", trimToSeconds: stop - start, endAt: stop))?.Path;
+            var path = segs.Count == 0 ? null
+                : (await JoinAsync(segs, _recordingGame, " (recording)", trimToSeconds: stop - start, endAt: stop))?.Path;
+            // Only now: housekeeping deletes the pieces as soon as the recording has ended.
+            if (path != null || segs.Count == 0) EndRecording();
+            return path;
         }
+        catch (Exception ex) { Log.Error("Saving the full recording failed", ex); return null; }
         finally { Interlocked.Decrement(ref _savesInFlight); }
     }
 

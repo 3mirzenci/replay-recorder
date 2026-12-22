@@ -131,8 +131,61 @@ public class CaptureRateTests
     }
 }
 
+static class TestProfile
+{
+    /// <summary>Tests get their own cache and settings folders, never the real ones.</summary>
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Use() => Environment.SetEnvironmentVariable("REPLAYRECORDER_PROFILE", Path.Combine(Path.GetTempPath(), "replayrecorder-tests"));
+}
+
+public class RenamedClipTests
+{
+    [Fact]
+    public void Renaming_a_clip_keeps_its_thumbnail_strip_and_levels()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string old = Path.Combine(root, "Game", "a.mp4"), renamed = Path.Combine(root, "Game", "b.mp4");
+            Directory.CreateDirectory(Path.GetDirectoryName(old)!);
+            File.WriteAllText(old, "clip");
+            var index = new ClipIndex(root);
+            string thumb = ClipIndex.ThumbFile(new FileInfo(old));
+            Directory.CreateDirectory(Paths.ThumbFolder);
+            foreach (var end in new[] { ".jpg", "_sb.jpg", "_lv.bin" }) File.WriteAllText(thumb[..^4] + end, end);
+
+            File.Move(old, renamed);
+            index.Renamed(old, renamed);
+
+            string now = ClipIndex.ThumbFile(new FileInfo(renamed));
+            Assert.NotEqual(thumb, now);
+            foreach (var end in new[] { ".jpg", "_sb.jpg", "_lv.bin" }) Assert.Equal(end, File.ReadAllText(now[..^4] + end));
+            Assert.Equal(now, index.TryCreate(renamed)!.ThumbPath);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+}
+
 public class SettingsTests
 {
+    [Fact]
+    public async Task A_settings_file_locked_for_a_moment_is_still_read()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, """{"BufferSeconds": 45}""");
+            var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            var read = Task.Run(() => Settings.Read(file));
+            await Task.Delay(120);
+            locked.Dispose();
+            Assert.Equal(45, (await read)?.BufferSeconds);
+            File.WriteAllText(file, "{ broken");
+            Assert.Null(Settings.Read(file)); // not the defaults: callers keep what they have
+        }
+        finally { File.Delete(file); }
+    }
+
     [Fact]
     public void Volume_change_applies_without_restarting_capture()
     {
