@@ -19,8 +19,14 @@ public partial class MainWindow
 {
     // ================================================================== player
 
-    void OpenClip(ClipItem c)
+    double? _startAt;  // seconds to start at, instead of the trim's start
+    bool _playOnLoad;
+
+    void OpenClip(ClipItem c, double? at = null, bool play = false)
     {
+        _queue = null;
+        _startAt = at;
+        _playOnLoad = play;
         _current = c;
         _edit = ClipEdits.Get(c.Path);
         LibraryView.Visibility = Visibility.Collapsed;
@@ -31,6 +37,7 @@ public partial class MainWindow
         PlayerSubtitle.Text = string.Join(" · ", new[] { c.DurationText, c.SizeText, c.QualityText }.Where(s => s.Length > 0));
         _videoAspect = c.Clip.Width > 0 && c.Clip.Height > 0 ? (double)c.Clip.Width / c.Clip.Height : 16.0 / 9;
         FitVideo();
+        ShowClipInfo(c);
         PlayerError.Visibility = Visibility.Collapsed;
         PreviewToggle.IsChecked = false;
 
@@ -107,7 +114,9 @@ public partial class MainWindow
         if (_mpv.Duration > 0 && Math.Abs(_mpv.Duration - Timeline.Duration) > 0.05)
             Timeline.SetClip(_mpv.Duration, _edit.In, _edit.EffectiveOut(_mpv.Duration));
         // Start where the trimmed clip starts.
-        if (_edit.In > 0) _mpv.Seek(_edit.In);
+        if (_startAt is { } at) _mpv.Seek(at);
+        else if (_edit.In > 0) _mpv.Seek(_edit.In);
+        if (_playOnLoad) _mpv.SetPause(false);
         UpdateTrimText();
     }
 
@@ -123,17 +132,21 @@ public partial class MainWindow
         Timeline.Position = _mpv.Position;
         UpdateTimeText(_mpv.Position);
         PlayIcon.Text = _mpv.Paused ? "" : "";
+        InfoPlay.Data = (System.Windows.Media.Geometry)FindResource(_mpv.Paused ? "IcoPlay" : "IcoPause");
+        PlayNextInQueue();
     }
 
-    void CloseClip()
+    void CloseClip(bool keepFocus = false)
     {
         SetFullscreen(false);
+        _queue = null;
         _mpv?.SetLoop(null, null);
         _mpv?.Stop();
         _current = null;
         PlayerView.Visibility = Visibility.Collapsed;
         LibraryView.Visibility = Visibility.Visible;
-        ClipGrid.Focus();
+        if (!keepFocus) ClipGrid.Focus();
+        MarkNav();
         ScheduleViewUpdate();
     }
 
@@ -164,6 +177,7 @@ public partial class MainWindow
     {
         double dur = Timeline.Duration > 0 ? Timeline.Duration : _current?.Duration ?? 0;
         double len = _edit.EffectiveOut(dur) - _edit.In;
+        InfoExportLine.Text = "";
         ExportLine.Visibility = _current == null || dur <= 0 || len < 0.3 ? Visibility.Collapsed : Visibility.Visible;
         if (ExportLine.Visibility != Visibility.Visible) return;
         var target = DiscordExporter.TargetBytes(_settings);
@@ -172,17 +186,21 @@ public partial class MainWindow
         {
             ExportLineTop.Text = "Too long".T();
             ExportLineSub.Text = "{0} kept".T(TrimTimeline.Fmt(len));
+            InfoExportLine.Text = ExportLineTop.Text + " · " + ExportLineSub.Text;
             return;
         }
         ExportLineTop.Text = plan.StreamCopy ? "{0}p · original".T(plan.Height) : $"{plan.Height}p{plan.Fps}";
         double mb = DiscordExporter.PredictBytes(_current.Clip, plan, len) / 1e6;
         ExportLineSub.Text = "{0} kept".T(TrimTimeline.Fmt(len)) + " · " + mb.ToString("0.0", Lang.Culture) + " MB";
+        InfoExportLine.Text = ExportLineSub.Text;
     }
 
     void UpdateTimeText(double t)
     {
         TimeText.Text = $"{TrimTimeline.Fmt(t)}.{(int)(Math.Max(0, t) * 10 % 10)}";
         TimeTotal.Text = $" / {TrimTimeline.Fmt(Timeline.Duration)}";
+        InfoTime.Text = _mpv?.Paused == false ? TrimTimeline.Fmt(t) : TimeText.Text; // tenths matter when stepping, not while playing
+        InfoTotal.Text = TrimTimeline.Fmt(Timeline.Duration);
     }
 
     double _videoAspect = 16.0 / 9;
@@ -197,7 +215,7 @@ public partial class MainWindow
         VideoFrame.HorizontalAlignment = full ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         VideoFrame.VerticalAlignment = full ? VerticalAlignment.Stretch : VerticalAlignment.Center;
         if (full) { VideoFrame.Width = VideoFrame.Height = double.NaN; return; }
-        double maxW = VideoStage.ActualWidth * 0.86, maxH = VideoStage.ActualHeight;
+        double maxW = VideoStage.ActualWidth * (App.NewLook ? 1 : 0.86), maxH = VideoStage.ActualHeight;
         if (maxW <= 0 || maxH <= 0) return;
         double w = Math.Floor(Math.Min(maxW, maxH * _videoAspect)), h = Math.Floor(w / _videoAspect);
         VideoFrame.Width = w;
@@ -209,7 +227,7 @@ public partial class MainWindow
         };
     }
 
-    void VideoStage_SizeChanged(object sender, SizeChangedEventArgs e) => FitVideo();
+    void VideoStage_SizeChanged(object sender, SizeChangedEventArgs e) { FitVideo(); PlaceNav(); }
 
     void UpdateVolumeLabels()
     {
@@ -242,6 +260,7 @@ public partial class MainWindow
     {
         bool enable = on ?? PreviewToggle.IsChecked != true;
         PreviewToggle.IsChecked = enable;
+        _queue = null; // trimming or looping this clip ends Play all
         if (_mpv == null) return;
         if (enable)
         {
@@ -261,12 +280,21 @@ public partial class MainWindow
 
     void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        bool typing = Keyboard.FocusedElement is TextBoxBase;
+        if (App.NewLook)
+        {
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && _fullscreen == null && !SettingsOpen) { NewSearch.Focus(); NewSearch.SelectAll(); e.Handled = true; return; }
+            if (e.Key == Key.Escape && NewSearch.IsKeyboardFocused) { SearchBox.Text = ""; (ClipOpen ? (UIElement)this : ClipGrid).Focus(); e.Handled = true; return; }
+            if (e.Key == Key.Escape && SettingsOpen && !typing) { LeaveSettings(); e.Handled = true; return; }
+            if (typing || SettingsOpen) return;
+            if (e.Key == Key.F2 && ClipOpen) { RenameCurrent(); e.Handled = true; return; }
+        }
         if (PlayerView.Visibility != Visibility.Visible)
         {
             if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { SearchBox.Focus(); e.Handled = true; }
             // Del and F2 act on the selected clips even when Tab has moved focus to a top-bar control (not while typing).
             else if (e.Key is Key.Delete or Key.F2 && !ClipGrid.IsKeyboardFocusWithin
-                     && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase) ClipGrid_KeyDown(ClipGrid, e);
+                     && !typing) ClipGrid_KeyDown(ClipGrid, e);
             return;
         }
         bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
@@ -307,14 +335,11 @@ public partial class MainWindow
     void SetFullscreen(bool on)
     {
         if (on == (_fullscreen != null)) return;
-        var hide = on ? Visibility.Collapsed : Visibility.Visible;
-        foreach (var el in new UIElement[] { PlayerHeader, TimelineArea, PlayerControls, PlayerTopPanel, PlayerBottomPanel }) el.Visibility = hide;
-        VideoStage.Margin = on ? new Thickness(0) : new Thickness(30, 14, 30, 0);
-        VideoHalo.Visibility = hide;
-        CaptionButtons.Visibility = hide;
+        CaptionButtons.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         if (on)
         {
             _fullscreen = (WindowState, WindowStyle, ResizeMode);
+            ArrangeLook(); // only the video stays
             ChromeForFullscreen(true);
             WindowState = WindowState.Normal; // Maximized with a border would leave the taskbar showing
             WindowStyle = WindowStyle.None;
@@ -333,6 +358,7 @@ public partial class MainWindow
             _fsBar = null;
             var (state, style, resize) = _fullscreen!.Value;
             _fullscreen = null;
+            ArrangeLook();
             WindowStyle = style;
             ResizeMode = resize;
             ChromeForFullscreen(false);

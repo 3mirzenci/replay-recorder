@@ -76,12 +76,18 @@ sealed class TrimTimeline : FrameworkElement
     /// <summary>A trim drag finished (in, out): handles or the whole range.</summary>
     public event Action<double, double>? TrimCommitted;
 
+    /// <summary>"New" look: taller rows without boxes or gaps, the whole sound equally bright, a frame with solid ends.</summary>
+    public bool Flat { get => _flat; set { if (_flat != value) { _flat = value; Lanes = _lanes; } } }
+    bool _flat;
+    public double RowHeight => _flat ? 32 : LaneHeight;
+    public double RowGap => _flat ? 0 : LaneGap;
+
     public const double LaneTop = 8, LaneHeight = 26, LaneGap = 6;
     /// <summary>Room at the right for the volume sliders and their dB values.</summary>
     public const double SliderColumn = 170;
     const double MinLength = 0.5;
     const double MoveThreshold = 4; // px before a press inside the range becomes a move
-    double LanesHeight => _lanes * LaneHeight + (_lanes - 1) * LaneGap;
+    double LanesHeight => _lanes * RowHeight + (_lanes - 1) * RowGap;
     double _duration, _position, _in, _out;
     // PressRange: pressed inside a trimmed range; becomes Move once dragged, or a seek click on release.
     enum Drag { None, Seek, In, Out, PressRange, Move }
@@ -89,6 +95,8 @@ sealed class TrimTimeline : FrameworkElement
     double _pressX, _moveFromIn, _moveLength;
 
     bool IsTrimmed => _in > 0.01 || _out < _duration - 0.01;
+    /// <summary>On a trim handle. Flat: the solid end, which lies inside the kept range.</summary>
+    bool NearGrip(double x, double edge, int inward) => Math.Abs(x - edge - (_flat ? 5 * inward : 0)) <= 8;
     bool InsideRange(double x) => IsTrimmed && x > X(_in) + 8 && x < X(_out) - 8;
 
     // Theme colours, looked up on each render so a theme switch shows on the next frame.
@@ -110,7 +118,7 @@ sealed class TrimTimeline : FrameworkElement
     };
 
     double _left = 64; // where the lanes start: right of the widest track name
-    double Right => Math.Max(_left + 20, ActualWidth - (Lanes > 1 ? SliderColumn : 6)); // one track: no sliders, full width (6 px for the grip)
+    double Right => Math.Max(_left + 20, ActualWidth - (Lanes > 1 ? _flat ? 208 : SliderColumn : 6)); // one track: no sliders, full width (6 px for the grip)
     double X(double t) => _left + (_duration > 0 ? t / _duration : 0) * (Right - _left);
     double T(double x) => _duration <= 0 ? 0 : Math.Clamp((x - _left) / (Right - _left), 0, 1) * _duration;
 
@@ -118,15 +126,15 @@ sealed class TrimTimeline : FrameworkElement
     {
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var subtle = Frozen(Res("Subtle"));
-        var names = Labels.Select(s => new FormattedText(s, Lang.Culture, FlowDirection.LeftToRight, Face, 11, subtle, dpi)).ToArray();
-        _left = Math.Max(64, names.Max(n => n.Width) + 14);
+        var names = Labels.Select(s => new FormattedText(s, Lang.Culture, FlowDirection.LeftToRight, _flat ? FlatFace : Face, _flat ? 12 : 11, subtle, dpi)).ToArray();
+        _left = Math.Max(_flat ? 70 : 64, names.Max(n => n.Width) + 14);
         double right = Right, bottom = LaneTop + LanesHeight;
         var lane = Frozen(Res("LaneBg"));
         for (int i = 0; i < _lanes; i++)
         {
-            double y = LaneTop + i * (LaneHeight + LaneGap);
-            dc.DrawText(names[i], new Point(0, y + (LaneHeight - names[i].Height) / 2));
-            dc.DrawRoundedRectangle(lane, null, new Rect(_left, y, right - _left, LaneHeight), 6, 6);
+            double y = LaneTop + i * (RowHeight + RowGap);
+            dc.DrawText(names[i], new Point(0, y + (RowHeight - names[i].Height) / 2));
+            dc.DrawRoundedRectangle(lane, null, new Rect(_left, y, right - _left, RowHeight), 6, 6);
         }
         if (_duration <= 0) return;
 
@@ -134,12 +142,16 @@ sealed class TrimTimeline : FrameworkElement
         var colours = new[] { _lanes == 1 ? accent : Res("GameTrack"), accent, Res("DiscordTrack") };
         var levels = new[] { _game, _mic, _discord };
         var shifts = new[] { _gameGain + RangeDb - _gameTop, _micGain + RangeDb - _micTop, _discordGain + RangeDb - _discordTop };
-        for (int i = 0; i < _lanes; i++)
-            DrawStripes(dc, LaneTop + i * (LaneHeight + LaneGap), levels[i], shifts[i], colours[i]);
+        if (_flat) dc.DrawDrawing(FlatLanes(colours, levels, right));
+        else for (int i = 0; i < _lanes; i++)
+            DrawStripes(dc, LaneTop + i * (RowHeight + RowGap), levels[i], shifts[i], colours[i]);
 
         // The kept range: a rounded accent frame round all lanes, a grip on each side.
         double xi = X(_in), xo = X(_out);
         var accentBrush = Frozen(accent);
+        if (_flat) SoundShape.DrawFrame(dc, accentBrush, new Rect(xi, LaneTop, Math.Max(20, xo - xi), LanesHeight));
+        else
+        {
         dc.DrawRoundedRectangle(null, FrozenPen(accent, 2), new Rect(xi, LaneTop - 4, Math.Max(0, xo - xi), LanesHeight + 8), 8, 8);
         double gripH = Math.Max(18, LanesHeight * 0.5), gripY = LaneTop + (LanesHeight - gripH) / 2;
         var onAccent = Frozen(Res("OnAccent"));
@@ -148,21 +160,43 @@ sealed class TrimTimeline : FrameworkElement
             dc.DrawRoundedRectangle(accentBrush, null, new Rect(x - 5, gripY, 10, gripH), 5, 5);
             dc.DrawRectangle(onAccent, null, new Rect(x - 1, gripY + gripH / 2 - 7, 2, 14));
         }
+        }
 
         // Time labels under the lanes.
         var faint = Frozen(Res("Faint"));
         double step = NiceStep(_duration, right - _left);
         for (double t = 0; t <= _duration + 0.001; t += step)
         {
-            var ft = new FormattedText(Fmt(t), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 11, faint, dpi);
+            var ft = new FormattedText(Fmt(t), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _flat ? FlatFace : Face, _flat ? 12 : 11, faint, dpi);
             double x = X(t);
-            dc.DrawText(ft, new Point(Math.Clamp(x - ft.Width / 2, _left - 4, right - ft.Width), bottom + 8));
+            dc.DrawText(ft, new Point(Math.Clamp(x - ft.Width / 2, _left - (_flat ? 0 : 4), right - ft.Width), bottom + 8));
         }
 
         // Playhead: a white line with a dot on top.
         double xp = X(Math.Clamp(_position, 0, _duration));
+        if (_flat) { dc.DrawRectangle(Brushes.White, null, new Rect(Math.Round(xp - 1), LaneTop - 4, 2, LanesHeight + 8)); return; }
         dc.DrawRectangle(Brushes.White, null, new Rect(xp - 1, LaneTop - 8, 2, LanesHeight + 14));
         dc.DrawEllipse(Brushes.White, null, new Point(xp, LaneTop - 8), 5, 5);
+    }
+
+    static Typeface FlatFace => new((FontFamily)Application.Current.FindResource("BodyFont"), FontStyles.Normal, FontWeights.Medium, FontStretches.Normal);
+
+    Drawing? _flatLanes;
+    (double, double, Color, Color, float[]?, float[]?, float[]?, (double, double, double), int) _flatFor;
+
+    /// <summary>The sound of all lanes, drawn once and kept: it only changes with the size, the colours, the clip or a volume.</summary>
+    Drawing FlatLanes(Color[] colours, float[]?[] levels, double right)
+    {
+        var now = (_left, right, colours[1], colours[2], _game, _mic, _discord, (_gameGain, _micGain, _discordGain), _lanes);
+        if (_flatLanes != null && _flatFor.Equals(now)) return _flatLanes;
+        var gains = new[] { _gameGain, _micGain, _discordGain };
+        var g = new DrawingGroup();
+        using (var dc = g.Open())
+            for (int i = 0; i < _lanes; i++)
+                if (levels[i] is { Length: > 0 } l) SoundShape.Draw(dc, l, new Rect(_left, LaneTop + i * RowHeight, right - _left, RowHeight), Frozen(colours[i]), gains[i]);
+        g.Freeze();
+        _flatFor = now;
+        return _flatLanes = g;
     }
 
     /// <summary>
@@ -175,7 +209,7 @@ sealed class TrimTimeline : FrameworkElement
         const double Step = 4, W = 2, Edge = 2;
         var kept = Frozen(Color.FromArgb(0xF2, colour.R, colour.G, colour.B));
         var cut = Frozen(Color.FromArgb(0x38, colour.R, colour.G, colour.B));
-        double mid = top + LaneHeight / 2, maxH = LaneHeight - 2 * Edge, xi = X(_in), xo = X(_out);
+        double mid = top + RowHeight / 2, maxH = RowHeight - 2 * Edge, xi = X(_in), xo = X(_out);
         for (double x = _left + 1; x + W <= Right - 2; x += Step)
         {
             int a = (int)(T(x) * _levelsPerSecond), b = Math.Max(a + 1, (int)Math.Ceiling(T(x + Step) * _levelsPerSecond));
@@ -193,8 +227,8 @@ sealed class TrimTimeline : FrameworkElement
         var x = e.GetPosition(this).X;
         if (x < _left - 10 || x > Right + 10) return; // the names and the slider column aren't timeline
         _pressX = x;
-        if (Math.Abs(x - X(_in)) <= 8) _drag = Drag.In;
-        else if (Math.Abs(x - X(_out)) <= 8) _drag = Drag.Out;
+        if (NearGrip(x, X(_in), 1)) _drag = Drag.In;
+        else if (NearGrip(x, X(_out), -1)) _drag = Drag.Out;
         else if (InsideRange(x)) { _drag = Drag.PressRange; _moveFromIn = _in; _moveLength = _out - _in; }
         else { _drag = Drag.Seek; Position = T(x); SeekRequested?.Invoke(Position); }
         CaptureMouse();
@@ -207,7 +241,7 @@ sealed class TrimTimeline : FrameworkElement
         if (_drag == Drag.None)
         {
             Cursor = x < _left - 10 || x > Right + 10 ? Cursors.Arrow
-                   : Math.Abs(x - X(_in)) <= 8 || Math.Abs(x - X(_out)) <= 8 ? Cursors.SizeWE
+                   : NearGrip(x, X(_in), 1) || NearGrip(x, X(_out), -1) ? Cursors.SizeWE
                    : InsideRange(x) ? Cursors.SizeAll : Cursors.Hand;
             return;
         }

@@ -45,8 +45,9 @@ public partial class MainWindow : Window
         _index = new ClipIndex(_settings.ClipsFolder);
         _view = CollectionViewSource.GetDefaultView(_items);
         _view.Filter = o => o is ClipItem c
-            && (_gameFilter.Length == 0 || (_gameFilter == FavKey ? c.IsFavorite : c.Game == _gameFilter))
-            && (_search.Length == 0 || c.Title.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            && (_gameFilter.Length == 0 || (_gameFilter == FavKey ? c.IsFavorite : c.Game == _gameFilter) || (App.NewLook && _search.Length > 0)) // New searches all clips
+            && (_search.Length == 0 || (App.NewLook && c.RowName.Contains(_search, StringComparison.CurrentCultureIgnoreCase))
+                                    || c.Title.Contains(_search, StringComparison.OrdinalIgnoreCase)
                                     || c.Game.Contains(_search, StringComparison.OrdinalIgnoreCase));
         ApplySort("newest");
         ClipGrid.ItemsSource = _view;
@@ -70,9 +71,11 @@ public partial class MainWindow : Window
             if (e.ViewportWidthChange != 0) FitGrid();
             ScheduleViewUpdate();
         }));
-        Closing += (_, _) => { FinishPendingDelete(); Shutdown(); };
+        Closing += (_, e) => { if (!LeaveSettings(reopen: false)) { e.Cancel = true; return; } FinishPendingDelete(); Shutdown(); };
         _undoTimer.Tick += (_, _) => FinishPendingDelete();
         PreviewKeyDown += OnPreviewKeyDown;
+        _statusTimer.Tick += (_, _) => UpdateRecStatus();
+        ArrangeLook();
     }
 
     // ================================================================== library
@@ -146,11 +149,9 @@ public partial class MainWindow : Window
 
     void RefreshSidebar()
     {
-        // Most clips first.
-        var games = _items.GroupBy(i => i.Game).Select(g => new GameEntry(g.Key, g.Count()))
-            .OrderByDescending(g => g.Count).ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var games = Games();
         // The filtered game's last clip is gone: back to all clips.
-        if (_gameFilter.Length > 0 && _gameFilter != FavKey && !games.Any(g => g.Name == _gameFilter)) { _gameFilter = ""; _view.Refresh(); }
+        if (_gameFilter.Length > 0 && _gameFilter != FavKey && !games.Any(g => g.Name == _gameFilter)) { _gameFilter = ""; _home = true; _view.Refresh(); }
         BuildGamePills(games, _items.Count, _items.Count(i => i.IsFavorite));
         var newest = _items.Where(i => i.Created.Date == DateTime.Today).MaxBy(i => i.Created);
         foreach (var i in _items) i.IsNew = i == newest;
@@ -158,6 +159,7 @@ public partial class MainWindow : Window
         long total = _items.Sum(i => i.SizeBytes);
         StorageText.Text = "{0} clips · {1}\n{2}".T(_items.Count, ClipItem.FormatSize(total), _settings.ClipsFolder);
         UpdateHeader();
+        RefreshHome();
     }
 
     void UpdateHeader()
@@ -171,13 +173,16 @@ public partial class MainWindow : Window
         EmptyState.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_items.Count > 0 && shown == 0)
         {
-            EmptyHint.Text = "No clips match your filter.".T();
+            EmptyHint.Text = (App.NewLook && _gameFilter == FavKey && _search.Length == 0 ? "Star a clip to keep it here" : "No clips match your filter.").T();
             ((TextBlock)EmptyState.Children[0]).Text = "Nothing here".T();
         }
     }
 
+    string _sort = "newest";
+
     void ApplySort(string key)
     {
+        _sort = key;
         // Newest/oldest: grouped under day headers. Longest/largest: one flat grid (days would scatter).
         bool byDay = key is "newest" or "oldest";
         _view.GroupDescriptions.Clear();
@@ -207,8 +212,10 @@ public partial class MainWindow : Window
     void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         _search = SearchBox.Text.Trim();
+        if (App.NewLook && _search.Length > 0 && ClipOpen) CloseClip(keepFocus: true); // the results take the clip's place
         _view.Refresh();
         UpdateHeader();
+        ShowPage();
     }
 
     ClipItem? _pressed;
@@ -310,7 +317,7 @@ public partial class MainWindow : Window
         {
             if (g.Name is not DayGroup day) continue;
             var clips = g.Items.Cast<ClipItem>().ToList();
-            day.Summary = $"{(clips.Count == 1 ? "1 clip" : "{0} clips").T(clips.Count)} · {ClipItem.FormatSize(clips.Sum(c => c.SizeBytes))}";
+            day.Summary = Count(clips.Count) + (App.NewLook ? "" : $" · {ClipItem.FormatSize(clips.Sum(c => c.SizeBytes))}");
             int n = clips.Count(selected.Contains);
             day.State = n == 0 ? 0 : n == clips.Count ? 2 : 1;
         }
@@ -396,21 +403,23 @@ public partial class MainWindow : Window
             if (_current == c) _edit.Favorite = favorite; // the player saves its copy on every trim
             c.IsFavorite = favorite;
         }
+        if (_current != null) InfoStarIcon.Filled = _current.IsFavorite;
         if (_gameFilter == FavKey) _view.Refresh();
         RefreshSidebar();
     }
 
     void CtxRename_Click(object sender, RoutedEventArgs e) { if (Selected() is [var c]) RenameClip(c); }
 
-    void RenameClip(ClipItem c)
+    /// <summary>The clip under its new name; null if nothing was renamed.</summary>
+    ClipItem? RenameClip(ClipItem c)
     {
         var name = RenameDialog.Ask(this, c.Title);
-        if (name == null || name == c.Title) return;
+        if (name == null || name == c.Title) return null;
         var target = Path.Combine(Path.GetDirectoryName(c.Path)!, name + ".mp4");
         if (File.Exists(target) && !string.Equals(target, c.Path, StringComparison.OrdinalIgnoreCase))
         {
             MessageBox.Show(this, "There is already a clip called \"{0}\" in this folder.".T(name), "Rename clip".T(), MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
+            return null;
         }
         if (_current == c) CloseClip();
         for (int attempt = 0; ; attempt++)
@@ -420,12 +429,13 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 MessageBox.Show(this, "Couldn't rename the clip: {0}".T(ex.Message), "Rename clip".T(), MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return null;
             }
         }
         ClipEdits.Move(c.Path, target);
         Log.Info($"Renamed {c.Path} -> {target}");
         SyncWithDisk();
+        return _items.FirstOrDefault(i => string.Equals(i.Path, target, StringComparison.OrdinalIgnoreCase));
     }
 
     // ================================================================== hover scrub
@@ -516,6 +526,8 @@ public partial class MainWindow : Window
         double currentTop = double.NegativeInfinity;
         Walk(_gridScroll);
         foreach (var item in _items) item.InView = near.Contains(item);
+        LoadShapes();
+        if (App.NewLook) { StickyHeader.Visibility = Visibility.Collapsed; return; }
 
         // Switch once the real header has scrolled up to where the sticky copy sits, so the text doesn't hop.
         bool sticky = current != null && currentTop <= StickyContent.Margin.Top;
@@ -720,13 +732,24 @@ public partial class MainWindow : Window
     public void OpenSettings()
     {
         if (_settingsWindow != null) { _settingsWindow.Activate(); return; }
-        var oldRoot = _settings.ClipsFolder;
-        _settingsWindow = new SettingsUi.SettingsWindow { Owner = this };
+        if (App.NewLook) OpenSettingsPage(_settingsPage?.Page ?? "Instant replay");
+        else ShowSettingsWindow();
+    }
+
+    /// <param name="draft">Unsaved values from the settings page of the "New" look.</param>
+    void ShowSettingsWindow(Settings? draft = null)
+    {
+        _settingsWindow = new SettingsUi.SettingsWindow(draft) { Owner = this };
         bool saved = _settingsWindow.ShowDialog() == true;
         _settingsWindow = null;
         FitGrid(force: true); // the Look may have changed the thumbnail corners
-        if (!saved) return;
+        if (saved) SettingsSaved();
+        else if (draft != null && App.NewLook) OpenSettingsPage("Look"); // cancelled: back where it was picked
+    }
 
+    void SettingsSaved()
+    {
+        var oldRoot = _settings.ClipsFolder;
         _settings = Settings.Load();
         EmptyHint.Text = "Press {0} in a game and the clip shows up here.".T(_settings.SaveClipHotkey);
         if (!string.Equals(oldRoot, _settings.ClipsFolder, StringComparison.OrdinalIgnoreCase))
@@ -735,7 +758,11 @@ public partial class MainWindow : Window
             ((App)Application.Current).Restart();
             return;
         }
-        if (Lang.Use(_settings.Language)) RefreshLanguage();
+        if (Lang.Use(_settings.Language))
+        {
+            RefreshLanguage();
+            if (_settingsPage is { Page: var page }) { CloseSettingsPage(); OpenSettingsPage(page); } // its lists are filled in the old language
+        }
         RefreshSidebar();
     }
 
@@ -744,11 +771,16 @@ public partial class MainWindow : Window
     {
         foreach (Window w in Application.Current.Windows) App.TranslateTree(w);
         foreach (var c in _items) c.RefreshSubtitle();
-        if (_view.Groups != null) foreach (CollectionViewGroup g in _view.Groups) (g.Name as DayGroup)?.RefreshLabel();
+        RefreshDayLabels();
         UpdateSelectionUi();
         VersionText.Text = "Version {0}".T(Updater.Current);
         SettingsBtn.ToolTip = "Settings (version {0})".T(Updater.Current);
         if (_current != null) UpdateTrimText();
+    }
+
+    void RefreshDayLabels()
+    {
+        if (_view.Groups != null) foreach (CollectionViewGroup g in _view.Groups) (g.Name as DayGroup)?.RefreshLabel();
     }
 
     void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings();

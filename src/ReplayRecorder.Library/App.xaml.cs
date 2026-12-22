@@ -7,8 +7,9 @@ namespace ReplayRecorder.Library;
 
 public partial class App : Application
 {
-    const string ShowEventName = @"Local\ReplayRecorder.Library.Show";
-    const string SettingsEventName = @"Local\ReplayRecorder.Library.Settings";
+    static readonly string Instance = @"Local\ReplayRecorder.Library" + (Paths.IsTestProfile ? ".Test." + new System.IO.DirectoryInfo(Paths.AppData).Parent!.Name : ""); // a test run opens beside the real one
+    static readonly string ShowEventName = Instance + ".Show";
+    static readonly string SettingsEventName = Instance + ".Settings";
     Mutex? _single;
 
     /// <summary>"--update-now": install an available update right after the check (no click needed).</summary>
@@ -18,7 +19,7 @@ public partial class App : Application
     {
         UpdateNow = e.Args.Contains("--update-now");
         bool wantSettings = e.Args.Contains("--settings");
-        _single = new Mutex(true, @"Local\ReplayRecorder.Library", out bool first);
+        _single = new Mutex(true, Instance, out bool first);
         if (!first)
         {
             // Already open: bring that window forward (or its settings) instead of starting a second copy.
@@ -32,7 +33,7 @@ public partial class App : Application
         DispatcherUnhandledException += (_, ex) =>
         {
             Log.Error("UI exception", ex.Exception);
-            MessageBox.Show(ex.Exception.Message, "Replay Recorder", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!Paths.IsTestProfile) MessageBox.Show(ex.Exception.Message, "Replay Recorder", MessageBoxButton.OK, MessageBoxImage.Error);
             ex.Handled = true;
         };
 
@@ -52,6 +53,7 @@ public partial class App : Application
         int oi = Array.IndexOf(e.Args, "--open");
         var win = new MainWindow(oi >= 0 && oi + 1 < e.Args.Length ? e.Args[oi + 1] : null);
         MainWindow = win;
+        if (Paths.IsTestProfile) win.ShowActivated = false;
         win.Show();
 
         void Front()
@@ -110,7 +112,7 @@ public partial class App : Application
     /// </summary>
     static void StartRecorderIfNeeded()
     {
-        if (Environment.GetEnvironmentVariable("REPLAYRECORDER_PROFILE") != null) return; // test runs
+        if (Paths.IsTestProfile) return;
         if (Mutex.TryOpenExisting(@"Local\ReplayRecorder.Recorder", out var m)) { m.Dispose(); return; }
         var exe = System.IO.Path.Combine(AppContext.BaseDirectory, "ReplayRecorder.Recorder.exe");
         if (!System.IO.File.Exists(exe)) return;
@@ -167,7 +169,7 @@ public partial class App : Application
     public static void ApplyTheme(string theme, string accent = "")
     {
         // "windows"/"amber" = the two Classic looks ("booth" = older name for amber); anything else is Aurora.
-        var file = theme switch { "windows" => "Windows", "amber" or "booth" => "Amber", _ => "Aurora" };
+        var file = theme switch { "new" => "New", "windows" => "Windows", "amber" or "booth" => "Amber", _ => "Aurora" };
         var dict = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/{file}.xaml") };
         if (TryParseColor(accent, out var c))
         {
@@ -179,6 +181,8 @@ public partial class App : Application
                 : System.Windows.Media.Colors.White);
         }
         else c = ((System.Windows.Media.SolidColorBrush)dict["Accent"]).Color; // the look's own accent and its own text colour
+        if (dict["DiscordTrackAlt"] is { } alt && ColorHsv.NearDiscord(c.R, c.G, c.B)) dict["DiscordTrack"] = alt;
+        dict["AccentBtnText"] = dict[file == "New" ? "OnAccent" : "Text"]; // the older looks keep their white words on the accent
         // Faint accent light: along the top edge (glow) and around the video (halo); 0 in Classic.
         dict["AccentGlow"] = Light(c, (double)dict["GlowOpacity"], new(0.5, 0), 0.71, 0.6);
         // Halo: even light right around the video, fading out over the outer part (like a soft box-shadow).
@@ -199,8 +203,13 @@ public partial class App : Application
         shadow.Freeze();
         dict["HoverGlow"] = shadow;
         Current.Resources.MergedDictionaries[0] = dict;
+        NewLook = file == "New";
         foreach (Window w in Current.Windows) UseDarkTitleBar(w);
+        (Current.MainWindow as MainWindow)?.ArrangeLook();
     }
+
+    /// <summary>The "New" look is on: it has its own layout (MainWindow.New.cs), not only its own colours.</summary>
+    public static bool NewLook { get; private set; }
 
     static System.Windows.Media.SolidColorBrush Frozen(System.Windows.Media.Color c) { var b = new System.Windows.Media.SolidColorBrush(c); b.Freeze(); return b; }
 

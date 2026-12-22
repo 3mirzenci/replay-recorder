@@ -25,6 +25,10 @@ sealed class MpvPlayer : IDisposable
     public double Position { get; private set; }
     public double Duration { get; private set; }
     public bool Paused { get; private set; } = true;
+    /// <summary>Playback ran to the end of the file.</summary>
+    public bool Ended { get; private set; }
+    /// <summary>The numbers above are the current file's.</summary>
+    public bool Loaded { get; private set; }
 
     /// <summary>Raised on the UI thread when position, duration or pause state changes.</summary>
     public event Action? StateChanged;
@@ -56,6 +60,7 @@ sealed class MpvPlayer : IDisposable
             "--hr-seek=yes", $"--background-color={BgHex()}", "--volume=100", "--audio-display=no",
             "--msg-level=all=warn", "--terminal=no",
         }) psi.ArgumentList.Add(a);
+        if (Paths.IsTestProfile) psi.ArgumentList.Add("--ao=null"); // silent
 
         _proc = Process.Start(psi)!;
         ChildProcesses.Track(_proc); // closes with the library, even on a crash, so the clip isn't left locked
@@ -78,6 +83,7 @@ sealed class MpvPlayer : IDisposable
         Command("observe_property", 1, "time-pos");
         Command("observe_property", 2, "duration");
         Command("observe_property", 3, "pause");
+        Command("observe_property", 4, "eof-reached");
     }
 
     // ------------------------------------------------------------------ commands
@@ -88,6 +94,7 @@ sealed class MpvPlayer : IDisposable
         // would stretch the new clip's timeline to the old clip's length.
         Position = 0;
         Duration = 0;
+        Ended = Loaded = false;
         SetProperty("lavfi-complex", lavfiComplex ?? "");
         Command("loadfile", path, "replace");
     }
@@ -162,7 +169,7 @@ sealed class MpvPlayer : IDisposable
                     var data = n["data"];
                     _ui.Post(_ => OnProperty(name, data), null);
                 }
-                else if (ev == "file-loaded") _ui.Post(_ => FileLoaded?.Invoke(), null);
+                else if (ev == "file-loaded") _ui.Post(_ => { Loaded = true; FileLoaded?.Invoke(); }, null);
                 else if (n?["error"] is JsonNode err && err.GetValue<string>() != "success")
                     Log.Warn($"[mpv] command failed: {line}");
             }
@@ -177,6 +184,7 @@ sealed class MpvPlayer : IDisposable
             case "time-pos": if (data is JsonValue v && v.TryGetValue<double>(out var p)) Position = p; break;
             case "duration": Duration = data is JsonValue d && d.TryGetValue<double>(out var du) ? du : 0; break;
             case "pause": if (data is JsonValue b && b.TryGetValue<bool>(out var pa)) Paused = pa; break;
+            case "eof-reached": Ended = data is JsonValue e && e.TryGetValue<bool>(out var end) && end; break;
             default: return;
         }
         StateChanged?.Invoke();

@@ -84,7 +84,7 @@ sealed class ClipItem : INotifyPropertyChanged
     }
     /// <summary>True while the grid is grouped by day: the day header already says the date, so cards show only the time.</summary>
     public static bool GroupedByDay { get; set; } = true;
-    public DayGroup Day => DayGroup.For(Clip.Created);
+    public DayGroup Day => DayGroup.For(App.NewLook ? Nights.DateOf(Clip.Created) : Clip.Created);
     // Card label: the game (or the clip's own name once renamed), then the time; size and quality show on hover.
     static readonly System.Text.RegularExpressions.Regex DefaultName =
         new(@"\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}( \(recording\))?( \(\d+\))?$", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -92,6 +92,29 @@ sealed class ClipItem : INotifyPropertyChanged
     public string TimeText => GroupedByDay ? Clip.Created.ToString("HH:mm") : DateText;
     public string Detail => string.Join(" · ", new[] { SizeText, QualityText }.Where(s => s.Length > 0));
     public string Subtitle => string.Join(" · ", new[] { GroupedByDay ? Clip.Created.ToString("HH:mm") : DateText, SizeText, QualityText }.Where(s => s.Length > 0));
+
+    // ---- rows of the "New" look: "Saturday night, 03:58" over "108 MB", the sound's shape beside it
+
+    /// <summary>The list shows clips of several games, so each row says which.</summary>
+    public static bool MixedList { get; set; }
+    public string RowName => DefaultName.IsMatch(Title) ? Nights.ClipName(Clip.Created) : Title;
+    /// <summary>Without "night", for the narrow list beside the video.</summary>
+    public string ShortName => DefaultName.IsMatch(Title) ? $"{Nights.DateOf(Clip.Created).ToString("dddd", Lang.Culture)}, {Clip.Created:HH:mm}" : Title;
+    public string RowDetail => string.Join(", ", new[] { MixedList ? Game : "", GroupedByDay ? "" : Clip.Created.ToString("d MMM", Lang.Culture), SizeText }.Where(s => s.Length > 0));
+    public string? ThumbFile => Clip.ThumbPath;
+
+    public float[]? Shape { get; private set; }
+    public (double Db, double Start)? Loudest { get; private set; }
+    public bool NoShape { get; set; }
+
+    public void SetLevels((float[] Game, float[]? Mic, float[]? Discord) l)
+    {
+        if (l.Game.Length == 0) { NoShape = true; return; }
+        Loudest = Loudness.LoudestSecond(l.Game, l.Mic, l.Discord);
+        Shape = Loudness.Mix(l.Game, l.Mic, l.Discord);
+        OnChanged(nameof(Shape));
+    }
+
     public string SpokenName => $"{DisplayName}, {Subtitle}"; // screen readers: tells clips of the same game apart
 
     ImageSource? _thumb;
@@ -158,10 +181,10 @@ sealed class ClipItem : INotifyPropertyChanged
     {
         _thumb = null;
         OnChanged(nameof(Thumb)); OnChanged(nameof(DurationText)); OnChanged(nameof(Subtitle));
-        OnChanged(nameof(QualityText)); OnChanged(nameof(Duration)); OnChanged(nameof(Detail));
+        OnChanged(nameof(QualityText)); OnChanged(nameof(Duration)); OnChanged(nameof(Detail)); OnChanged(nameof(ThumbFile));
     }
 
-    public void RefreshSubtitle() { OnChanged(nameof(Subtitle)); OnChanged(nameof(TimeText)); }
+    public void RefreshSubtitle() { OnChanged(nameof(Subtitle)); OnChanged(nameof(TimeText)); OnChanged(nameof(RowName)); OnChanged(nameof(ShortName)); OnChanged(nameof(RowDetail)); }
 
     public static string FormatSize(long bytes) => bytes switch
     {
@@ -202,6 +225,7 @@ sealed class DayGroup : INotifyPropertyChanged
     public DateTime Date { get; }
 
     public string Label =>
+        App.NewLook ? Date.ToString(Date.Year == DateTime.Today.Year ? "dddd d MMMM" : "dddd d MMMM yyyy", En) :
         Date == DateTime.Today ? "Today".T() :
         Date == DateTime.Today.AddDays(-1) ? "Yesterday".T() :
         Date > DateTime.Today.AddDays(-7) ? Date.ToString("dddd", En) :

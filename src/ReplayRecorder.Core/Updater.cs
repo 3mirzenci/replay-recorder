@@ -25,9 +25,15 @@ public static class Updater
     /// <summary>Named event the recorder holds open while a full recording runs: the installer would kill it.</summary>
     public const string RecordingSignal = @"Local\ReplayRecorder.FullRecording";
 
-    public static bool RecorderIsRecording()
+    /// <summary>Named event the recorder holds open while the replay buffer runs (not while paused or stopped).</summary>
+    public const string BufferSignal = @"Local\ReplayRecorder.Buffering";
+
+    public static bool RecorderIsRecording() => IsUp(RecordingSignal);
+    public static bool RecorderIsBuffering() => IsUp(BufferSignal);
+
+    static bool IsUp(string signal)
     {
-        if (!EventWaitHandle.TryOpenExisting(RecordingSignal, out var h)) return false;
+        if (!EventWaitHandle.TryOpenExisting(signal, out var h)) return false;
         h.Dispose();
         return true;
     }

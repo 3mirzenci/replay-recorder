@@ -245,6 +245,13 @@ public sealed class ClipIndex
         finally { _levelsGate.Release(); }
     }
 
+    /// <summary>The levels if they were measured before; never starts ffmpeg.</summary>
+    public (float[] Game, float[]? Mic, float[]? Discord)? CachedLevels(ClipInfo c)
+    {
+        var fi = new FileInfo(c.Path);
+        return fi.Exists ? TryReadLevels(ThumbFile(fi)[..^4] + "_lv.bin") : null;
+    }
+
     readonly SemaphoreSlim _levelsGate = new(1);
 
     // Negative, so the old format (which started with the level count) never reads as this one.

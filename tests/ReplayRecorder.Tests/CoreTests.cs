@@ -276,3 +276,88 @@ public class AccentTextTests
         Assert.Equal((C(0), C(2), C(4)), ColorHsv.ToRgb(h, s, v));
     }
 }
+
+public class NightTests
+{
+    static ClipInfo Clip(string game, string when) => new() { Path = "x.mp4", Game = game, Created = DateTime.Parse(when) };
+
+    [Theory]
+    [InlineData("2026-12-20 03:58", "Saturday night, 03:58")] // after midnight: still Saturday's night
+    [InlineData("2026-12-19 21:00", "Saturday night, 21:00")]
+    [InlineData("2026-12-11 16:44", "Friday, 16:44")]
+    [InlineData("2026-12-11 06:00", "Friday, 06:00")]
+    public void Unnamed_clips_are_called_after_their_night(string when, string expected)
+    {
+        Lang.Use("en");
+        Assert.Equal(expected, Nights.ClipName(DateTime.Parse(when)));
+    }
+
+    [Fact]
+    public void Nights_run_over_midnight_and_are_split_by_game()
+    {
+        var clips = new[]
+        {
+            Clip("Terraria", "2026-12-19 23:50"), Clip("Terraria", "2026-12-20 04:03"), Clip("Discord", "2026-12-20 03:34"),
+            Clip("Terraria", "2026-12-20 22:00"),
+        };
+        var nights = Nights.Recent(clips, c => c);
+        Assert.Equal(new[] { ("Terraria", 1), ("Terraria", 2), ("Discord", 1) }, nights.Select(n => (n[0].Game, n.Count)));
+        Assert.Equal(4, nights[1][0].Created.Hour); // newest first
+    }
+
+    [Fact]
+    public void Older_nights_show_their_date()
+    {
+        Lang.Use("en");
+        var now = DateTime.Parse("2026-12-22 12:00");
+        Assert.Equal("Saturday night", Nights.NameOrDate(DateTime.Parse("2026-12-20 04:03"), now));
+        Assert.Equal("11 Dec", Nights.NameOrDate(DateTime.Parse("2026-12-11 16:44"), now));
+    }
+}
+
+public class LoudnessTests
+{
+    [Fact]
+    public void Finds_the_loudest_second_over_all_tracks()
+    {
+        var game = Enumerable.Repeat(-30f, 100).ToArray();
+        var mic = Enumerable.Repeat(-60f, 100).ToArray();
+        for (int i = 40; i < 50; i++) mic[i] = -10;
+        game[80] = -5; // one short click is not a loud second
+        var (db, start) = Loudness.LoudestSecond(game, mic, null);
+        Assert.Equal(4, start, 1);
+        Assert.Equal(-10, db, 0);
+    }
+
+    [Fact]
+    public void Too_short_or_silent_clips_are_no_problem()
+    {
+        Assert.Equal(-100, Loudness.LoudestSecond(Array.Empty<float>(), null, null).Db, 3);
+        Assert.Equal(0, Loudness.LoudestSecond(new[] { -10f, -10f }, null, null).Start);
+    }
+
+    [Fact]
+    public void The_same_moment_in_two_clips_is_listed_once()
+    {
+        var t = DateTime.Parse("2026-12-20 03:34:00");
+        var moments = new[] { (Db: -12.0, When: t), (Db: -10.0, When: t.AddSeconds(1)), (Db: -20.0, When: t.AddMinutes(5)) };
+        Assert.Equal(new[] { -10.0, -20.0 }, Loudness.Top(moments, 5, m => m.Db, m => m.When).Select(m => m.Db));
+    }
+
+    [Fact]
+    public void Shape_follows_voices_over_the_game()
+    {
+        Assert.Equal(new[] { -26f, -15f }, Loudness.Mix(new[] { -20f, -20f }, new[] { -50f, -15f }, null));
+    }
+}
+
+public class TrackColourTests
+{
+    [Theory]
+    [InlineData(0x8B, 0x7C, 0xFF, true)]
+    [InlineData(0x4C, 0xC2, 0xFF, true)]
+    [InlineData(0xFF, 0xC5, 0x06, false)]
+    [InlineData(0xFF, 0x6B, 0xD5, false)]
+    public void Discord_turns_green_only_beside_blue_and_violet(byte r, byte g, byte b, bool near) =>
+        Assert.Equal(near, ColorHsv.NearDiscord(r, g, b));
+}

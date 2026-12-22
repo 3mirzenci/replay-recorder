@@ -7,6 +7,7 @@
         <!-- Colours and fonts live in Themes/*.xaml; App.ApplyTheme swaps entry 0. -->
         <ResourceDictionary.MergedDictionaries>
             <ResourceDictionary Source="Themes/Windows.xaml"/>
+            <ResourceDictionary Source="Themes/NewControls.xaml"/>
         </ResourceDictionary.MergedDictionaries>
 
         <Style TargetType="TextBlock">
@@ -39,7 +40,14 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="1" CornerRadius="{DynamicResource ButtonRadius}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                        <Setter Property="FontFamily" Value="{DynamicResource BodyFont}"/>
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -57,7 +65,7 @@
         <Style x:Key="AccentBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
             <Setter Property="Background" Value="{DynamicResource Accent}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
-            <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBtnText}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style x:Key="GhostBtn" TargetType="Button" BasedOn="{StaticResource Btn}">

@@ -81,7 +81,7 @@ public sealed class Settings
     public bool ShowNotifications { get; set; } = true;
     /// <summary>Short chime when a clip is saved (the popup can't show over exclusive-fullscreen games).</summary>
     public bool PlaySaveSound { get; set; } = true;
-    /// <summary>Library look: "windows" (neutral greys, Windows blue) or "amber".</summary>
+    /// <summary>Library look: "new", "aurora" (Modern), "windows" (Classic grey) or "amber" (Classic blue-grey).</summary>
     public string Theme { get; set; } = "aurora";
     /// <summary>Accent colour as "#RRGGBB"; empty = the look's own.</summary>
     public string AccentColor { get; set; } = "";

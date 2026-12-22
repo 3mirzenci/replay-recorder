@@ -19,6 +19,7 @@ static class DialogFrame
     public static void Apply(Window win, FrameworkElement content)
     {
         win.SetResourceReference(Control.BackgroundProperty, "Bg");
+        win.ShowActivated = !Paths.IsTestProfile;
         WindowChrome.SetWindowChrome(win, new WindowChrome
         {
             CaptionHeight = BarHeight, ResizeBorderThickness = new Thickness(0),

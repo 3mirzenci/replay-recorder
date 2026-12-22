@@ -91,6 +91,208 @@
                             </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>
+
+        <!-- ================= "New" look (MainWindow.New.cs) ================= -->
+        <!-- Panel on the left: Home, Favorites, games; also the pages of the settings -->
+        <Style x:Key="NavBtn" TargetType="Button" BasedOn="{StaticResource PlainBtn}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="Transparent" CornerRadius="7" Padding="8,7"><ContentPresenter/></Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Card}"/></Trigger>
+                            <Trigger Property="Tag" Value="on"><Setter TargetName="b" Property="Background" Value="{DynamicResource Line}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{DynamicResource BodyFont}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+            <Setter Property="FontSize" Value="21"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+        <!-- ‹ › at the end of a shelf's title; hidden while the whole shelf fits -->
+        <Style x:Key="ShelfArrow" TargetType="Button" BasedOn="{StaticResource BareIcon}">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag.ScrollableWidth, RelativeSource={RelativeSource Self}}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Top of a game's page: its art, name, Play all and the order. DataContext: ListHead -->
+        <DataTemplate x:Key="ListHeadTemplate">
+            <StackPanel>
+                <Grid x:Name="art" Height="250">
+                    <local:Pic Path="{Binding Hero}" Decode="{Binding HeroWidth}" Background="Transparent"/>
+                    <Border>
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#11121214" Offset="0.2"/>
+                                <GradientStop Color="#FF121214" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <DockPanel Margin="24,0,24,22" VerticalAlignment="Bottom">
+                        <Grid x:Name="cover" Width="130" Height="195" Margin="0,0,22,0">
+                            <Rectangle Fill="Black" Margin="4,8,4,0" RadiusX="7" RadiusY="7"><Rectangle.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="8" Direction="270" Opacity="0.6"/></Rectangle.Effect></Rectangle>
+                            <local:Pic Path="{Binding Cover}" Decode="300" CornerRadius="7"/>
+                        </Grid>
+                        <StackPanel VerticalAlignment="Bottom">
+                            <TextBlock x:Name="title" Text="{Binding Title}" FontSize="64" FontWeight="ExtraBold" LineHeight="68" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis">
+                                <TextBlock.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="2" Direction="270" Opacity="0.5"/></TextBlock.Effect>
+                            </TextBlock>
+                            <TextBlock Text="{Binding Summary}" FontSize="14" FontWeight="SemiBold" Margin="2,10,0,0">
+                                <TextBlock.Effect><DropShadowEffect BlurRadius="6" ShadowDepth="1" Direction="270" Opacity="0.9"/></TextBlock.Effect>
+                            </TextBlock>
+                        </StackPanel>
+                    </DockPanel>
+                </Grid>
+                <DockPanel x:Name="actions" Margin="24,6,24,10">
+                    <Button Style="{StaticResource PlayBtnNew}" Click="PlayAll_Click" ToolTip="Play all"><local:Ico Data="{StaticResource IcoPlay}" Filled="True" Width="24" Height="24"/></Button>
+                    <TextBlock Text="Play all" Style="{StaticResource Muted}" Margin="22,0,0,0" VerticalAlignment="Center"/>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource PlainBtn}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="SortMenu_Click">
+                        <StackPanel Orientation="Horizontal" Margin="0,8">
+                            <TextBlock Text="{Binding Sort}" Style="{StaticResource Muted}"/>
+                            <local:Ico Data="{StaticResource IcoDown}" Width="16" Height="16" Margin="6,1,0,0" TextElement.Foreground="{DynamicResource Subtle}"/>
+                        </StackPanel>
+                    </Button>
+                </DockPanel>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <!-- Favorites, All clips and search results have no art -->
+                <DataTrigger Binding="{Binding Cover}" Value="{x:Null}">
+                    <Setter TargetName="cover" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="art" Property="Height" Value="116"/>
+                    <Setter TargetName="title" Property="FontSize" Value="34"/>
+                    <Setter TargetName="title" Property="LineHeight" Value="40"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Empty}" Value="True"><Setter TargetName="actions" Property="Visibility" Value="Collapsed"/></DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- "Saturday 19 December  12 clips": a click selects them all -->
+        <DataTemplate x:Key="NightHeaderTemplate">
+            <Border Background="Transparent" Cursor="Hand" Padding="24,16,24,6" MouseLeftButtonDown="DayHeader_Click" ToolTip="Select every clip from this day">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Name.Label}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Name.Summary}" Style="{StaticResource Muted}" Margin="8,1,0,0" VerticalAlignment="Center"/>
+                    <Border x:Name="chk" Width="18" Height="18" CornerRadius="9" BorderThickness="1.5" BorderBrush="{DynamicResource Subtle}" Background="Transparent" Margin="12,0,0,0" Opacity="0">
+                        <TextBlock x:Name="mark" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource OnAccent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="chk" Property="Opacity" Value="1"/></Trigger>
+                <DataTrigger Binding="{Binding Name.State}" Value="1">
+                    <Setter TargetName="chk" Property="Opacity" Value="1"/>
+                    <Setter TargetName="chk" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                    <Setter TargetName="mark" Property="Text" Value="&#xE738;"/>
+                    <Setter TargetName="mark" Property="Foreground" Value="{DynamicResource Accent}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Name.State}" Value="2">
+                    <Setter TargetName="chk" Property="Opacity" Value="1"/>
+                    <Setter TargetName="chk" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                    <Setter TargetName="chk" Property="Background" Value="{DynamicResource Accent}"/>
+                    <Setter TargetName="mark" Property="Text" Value="&#xE73E;"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- The clip list: the head scrolls away with the rows -->
+        <ControlTemplate x:Key="ClipListTemplate" TargetType="ListBox">
+            <ScrollViewer CanContentScroll="False" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="0,0,0,24">
+                    <ContentPresenter Content="{Binding ListHead, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" ContentTemplate="{StaticResource ListHeadTemplate}"/>
+                    <ItemsPresenter/>
+                </StackPanel>
+            </ScrollViewer>
+        </ControlTemplate>
+        <ItemsPanelTemplate x:Key="ClipListPanel"><StackPanel/></ItemsPanelTemplate>
+        <Style x:Key="ClipListRow" TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding SpokenName}"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="b" Margin="12,0" Padding="12,6" CornerRadius="7" Background="Transparent" BorderThickness="0"><ContentPresenter/></Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Card}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Line}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="ClipRowTemplate" DataType="{x:Type local:ClipItem}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="120"/>
+                    <ColumnDefinition Width="206"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="78"/>
+                    <ColumnDefinition Width="50"/>
+                </Grid.ColumnDefinitions>
+                <Grid Width="104" Height="58" HorizontalAlignment="Left">
+                    <Grid.Clip><RectangleGeometry Rect="0,0,104,58" RadiusX="5" RadiusY="5"/></Grid.Clip>
+                    <!-- Laid out at the card size of the other looks, so the hover preview is the same one -->
+                    <Viewbox Stretch="UniformToFill">
+                        <Grid Width="{Binding Path=(local:ClipItem.TileWidth)}" Height="{Binding Path=(local:ClipItem.ThumbHeight)}" Background="#222224"
+                              ClipToBounds="True" MouseMove="Thumb_MouseMove" MouseLeave="Thumb_MouseLeave">
+                            <Image Source="{Binding Thumb}" Stretch="UniformToFill"/>
+                            <Canvas x:Name="scrub" ClipToBounds="True" Visibility="Collapsed">
+                                <Image Source="{Binding Storyboard}" Width="{Binding Path=(local:ClipItem.StripWidth)}" Height="{Binding Path=(local:ClipItem.ThumbHeight)}" Stretch="Fill" Canvas.Left="{Binding ScrubOffset}"/>
+                            </Canvas>
+                            <Border x:Name="scrubBar" Height="8" VerticalAlignment="Bottom" HorizontalAlignment="Left" Width="{Binding ScrubBarWidth}" Background="{DynamicResource Accent}" Visibility="Collapsed"/>
+                        </Grid>
+                    </Viewbox>
+                    <Border x:Name="check" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5" Width="22" Height="22" CornerRadius="11" Background="#80000000"
+                            BorderBrush="#D9FFFFFF" BorderThickness="1.5" Cursor="Hand" Opacity="0" ToolTip="Select" PreviewMouseLeftButtonDown="CardCheck_Down">
+                        <TextBlock x:Name="checkMark" Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource OnAccent}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/>
+                    </Border>
+                </Grid>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock x:Name="name" Text="{Binding RowName}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Border x:Name="newBadge" Padding="5,0" Margin="0,2,7,0" CornerRadius="4" Background="{DynamicResource Accent}" Visibility="Collapsed">
+                            <TextBlock Text="{x:Static local:ClipItem.NewLabel}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource OnAccent}" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="{Binding RowDetail}" Style="{StaticResource Muted}"/>
+                    </StackPanel>
+                </StackPanel>
+                <local:SoundShape Grid.Column="2" Height="38" Levels="{Binding Shape}" Margin="0,0,16,0"/>
+                <TextBlock Grid.Column="3" Text="{Binding DurationText}" Style="{StaticResource Muted}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                <Border x:Name="star" Grid.Column="4" Width="34" Height="34" HorizontalAlignment="Left" Background="Transparent" Cursor="Hand" ToolTip="Favorite"
+                        PreviewMouseLeftButtonDown="Star_Down" TextElement.Foreground="{DynamicResource Subtle}">
+                    <local:Ico x:Name="starIcon" Data="{StaticResource IcoStar}"/>
+                </Border>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                    <Setter TargetName="starIcon" Property="Filled" Value="True"/>
+                    <Setter TargetName="star" Property="TextElement.Foreground" Value="{DynamicResource Text}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsNew}" Value="True"><Setter TargetName="newBadge" Property="Visibility" Value="Visible"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsScrubbing}" Value="True">
+                    <Setter TargetName="scrub" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="scrubBar" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="check" Property="Opacity" Value="1"/></DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="multi"><Setter TargetName="check" Property="Opacity" Value="1"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="check" Property="Opacity" Value="1"/>
+                    <Setter TargetName="check" Property="Background" Value="{DynamicResource Accent}"/>
+                    <Setter TargetName="check" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                    <Setter TargetName="checkMark" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="name" Property="Foreground" Value="{DynamicResource Accent}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </Window.Resources>
     <!-- Own title bar: the top 58 px drag the window; buttons in it opt out with IsHitTestVisibleInChrome.
          A 1 px glass edge keeps the Windows shadow and rounded corners. -->
@@ -102,7 +304,7 @@
         <Grid x:Name="LibraryView" Margin="8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="8"/>
+                <RowDefinition x:Name="TopGap" Height="8"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
@@ -119,7 +321,7 @@
             </Rectangle>
 
             <!-- Top bar: app, game filter, search, folder and settings (a box in Classic only) -->
-            <Border CornerRadius="{DynamicResource PanelRadius}" Background="{DynamicResource PanelBg}" Padding="22,9" Margin="{DynamicResource TopInset}">
+            <Border x:Name="TopBar" CornerRadius="{DynamicResource PanelRadius}" Background="{DynamicResource PanelBg}" Padding="22,9" Margin="{DynamicResource TopInset}">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
                         <Border Width="26" Height="26" CornerRadius="8" Background="{DynamicResource Accent}">
@@ -150,10 +352,10 @@
             </Border>
 
             <!-- Main panel -->
-            <Border Grid.Row="2" CornerRadius="{DynamicResource PanelRadius}" Background="{DynamicResource PanelBg}">
+            <Border x:Name="MainPanel" Grid.Row="2" CornerRadius="{DynamicResource PanelRadius}" Background="{DynamicResource PanelBg}" SizeChanged="MainPanel_SizeChanged">
             <DockPanel>
                 <!-- Header: accent wash (Classic only; Aurora has the glow), big title, sort tabs -->
-                <Grid DockPanel.Dock="Top">
+                <Grid x:Name="ListHeader" DockPanel.Dock="Top">
                     <Border CornerRadius="{DynamicResource PanelRadius}" Background="{DynamicResource AccentSoft}" Opacity="{DynamicResource WashOpacity}">
                         <Border.OpacityMask>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -164,7 +366,7 @@
                     </Border>
                     <!-- One row: title and count, sort tabs at the right end -->
                     <DockPanel Margin="22,15,22,0">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                        <StackPanel x:Name="SortTabs" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                             <RadioButton Style="{StaticResource SegRadio}" Content="Newest" IsChecked="True" Tag="newest" Checked="Sort_Checked" GroupName="sort"/>
                             <RadioButton Style="{StaticResource SegRadio}" Content="Oldest" Margin="4,0,0,0" Tag="oldest" Checked="Sort_Checked" GroupName="sort"/>
                             <RadioButton Style="{StaticResource SegRadio}" Content="Longest" Margin="4,0,0,0" Tag="longest" Checked="Sort_Checked" GroupName="sort"/>
@@ -426,6 +628,112 @@
                             Background="{DynamicResource StickyBg}" BorderBrush="{DynamicResource StickyLine}" BorderThickness="0,0,0,1">
                         <ContentControl x:Name="StickyContent" ContentTemplate="{StaticResource DayHeaderTemplate}" Margin="0,-10,0,8"/>
                     </Border>
+                    <!-- "New" look: home. Filled by RefreshHome (MainWindow.New.cs) -->
+                    <ScrollViewer x:Name="HomePage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel Margin="24,22,0,28">
+                            <DockPanel Margin="0,0,14,12">
+                                <Button x:Name="AllClipsBtn" DockPanel.Dock="Right" Style="{StaticResource PlainBtn}" Click="AllClips_Click"><TextBlock Text="All clips" Style="{StaticResource Muted}" Margin="4"/></Button>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,10,0">
+                                    <Button Style="{StaticResource ShelfArrow}" Tag="{Binding ElementName=NightShelf}" CommandParameter="-1" Click="Shelf_Click" ToolTip="Back"><local:Ico Data="{StaticResource IcoLeft}"/></Button>
+                                    <Button Style="{StaticResource ShelfArrow}" Tag="{Binding ElementName=NightShelf}" CommandParameter="1" Click="Shelf_Click" ToolTip="Further"><local:Ico Data="{StaticResource IcoRight}"/></Button>
+                                </StackPanel>
+                                <TextBlock Text="Recent nights" Style="{StaticResource SectionTitle}"/>
+                            </DockPanel>
+                            <local:RowScroller x:Name="NightShelf">
+                                <StackPanel Orientation="Horizontal">
+                                    <!-- The latest night; the round button plays its newest clip, the card opens the game -->
+                                    <Button x:Name="BigNight" Style="{StaticResource PlainBtn}" Width="512" Height="336" Margin="0,0,14,0" Click="Night_Click">
+                                        <Grid Width="512" Height="336">
+                                            <Grid.Clip><RectangleGeometry Rect="0,0,512,336" RadiusX="9" RadiusY="9"/></Grid.Clip>
+                                            <local:Pic Path="{Binding Clip.ThumbFile}" Decode="600"/>
+                                            <Border Background="#E60B0B0D" VerticalAlignment="Bottom" Padding="16,14">
+                                                <DockPanel>
+                                                    <Button Style="{StaticResource PlayBtnNew}" Click="NightPlay_Click" ToolTip="Play the newest clip"><local:Ico Data="{StaticResource IcoPlay}" Filled="True" Width="24" Height="24"/></Button>
+                                                    <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                                                        <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+                                    <ItemsControl x:Name="Nights" Focusable="False">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Vertical" Height="348"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource PlainBtn}" Width="226" Height="162" Margin="0,0,14,12" Click="Night_Click">
+                                                    <StackPanel>
+                                                        <local:Pic Path="{Binding Clip.ThumbFile}" Width="226" Height="127" CornerRadius="7" Decode="300"/>
+                                                        <DockPanel Margin="0,7,0,0">
+                                                            <TextBlock Text="{Binding Clip.Game}" FontWeight="SemiBold" FontSize="14" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding Short}" Style="{StaticResource Muted}" Margin="4,0,0,0"/>
+                                                        </DockPanel>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </local:RowScroller>
+
+                            <DockPanel Margin="0,12,14,12">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Style="{StaticResource ShelfArrow}" Tag="{Binding ElementName=GameShelf}" CommandParameter="-1" Click="Shelf_Click" ToolTip="Back"><local:Ico Data="{StaticResource IcoLeft}"/></Button>
+                                    <Button Style="{StaticResource ShelfArrow}" Tag="{Binding ElementName=GameShelf}" CommandParameter="1" Click="Shelf_Click" ToolTip="Further"><local:Ico Data="{StaticResource IcoRight}"/></Button>
+                                </StackPanel>
+                                <TextBlock Text="Games" Style="{StaticResource SectionTitle}"/>
+                            </DockPanel>
+                            <local:RowScroller x:Name="GameShelf">
+                                <ItemsControl x:Name="Covers" Focusable="False">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource PlainBtn}" Width="150" Height="225" Margin="0,0,14,0" Click="Cover_Click" AutomationProperties.Name="{Binding Name}">
+                                                <Grid Width="150" Height="225">
+                                                    <local:Pic Path="{Binding Art.Cover}" Decode="{Binding CoverWidth}" CornerRadius="7"/>
+                                                    <!-- No cover from Steam: a frame of the game with its name on it -->
+                                                    <Border x:Name="label" CornerRadius="7" VerticalAlignment="Bottom" Padding="12,44,12,12">
+                                                        <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00000000" Offset="0"/><GradientStop Color="#DD000000" Offset="1"/></LinearGradientBrush></Border.Background>
+                                                        <TextBlock Text="{Binding Name}" FontSize="19" FontWeight="ExtraBold" LineHeight="21" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                            <DataTemplate.Triggers><DataTrigger Binding="{Binding Art.FromSteam}" Value="True"><Setter TargetName="label" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </local:RowScroller>
+
+                            <StackPanel x:Name="LoudSection">
+                                <DockPanel Margin="0,22,14,12">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Style="{StaticResource ShelfArrow}" Tag="{Binding ElementName=LoudShelf}" CommandParameter="-1" Click="Shelf_Click" ToolTip="Back"><local:Ico Data="{StaticResource IcoLeft}"/></Button>
+                                        <Button Style="{StaticResource ShelfArrow}" Tag="{Binding ElementName=LoudShelf}" CommandParameter="1" Click="Shelf_Click" ToolTip="Further"><local:Ico Data="{StaticResource IcoRight}"/></Button>
+                                    </StackPanel>
+                                    <TextBlock Text="Loudest moments" Style="{StaticResource SectionTitle}"/>
+                                </DockPanel>
+                                <local:RowScroller x:Name="LoudShelf">
+                                    <ItemsControl x:Name="Loud" Focusable="False">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource PlainBtn}" Width="292" Margin="0,0,14,0" Click="Loud_Click" ToolTip="Opens the clip at this moment">
+                                                    <StackPanel>
+                                                        <local:Pic Path="{Binding Clip.ThumbFile}" Height="164" CornerRadius="7" Decode="400"/>
+                                                        <local:SoundShape Levels="{Binding Clip.Shape}" Height="34" Margin="0,8,0,0"/>
+                                                        <DockPanel Margin="0,7,0,0">
+                                                            <TextBlock Text="{Binding Clip.Game}" FontWeight="SemiBold" FontSize="14" MaxWidth="150" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding When}" Style="{StaticResource Muted}" Margin="4,0,0,0"/>
+                                                        </DockPanel>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </local:RowScroller>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
                     <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
                         <TextBlock Text="No clips yet" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="EmptyHint" Foreground="{DynamicResource Subtle}" Margin="0,6,0,0" HorizontalAlignment="Center"
@@ -500,7 +808,7 @@
 
             <!-- Timeline -->
             <!-- Timeline; each volume slider sits at the right end of its own lane (TrimTimeline.SliderColumn) -->
-            <Grid x:Name="TimelineArea" Grid.Row="2" Margin="30,26,30,0">
+            <Grid x:Name="TimelineArea" Grid.Row="2" SizeChanged="PlayerPart_SizeChanged" Margin="30,26,30,0">
                 <player:TrimTimeline x:Name="Timeline"/>
                 <StackPanel x:Name="MixPanel" HorizontalAlignment="Right" VerticalAlignment="Top" Width="150"
                             Margin="0,8,0,0"> <!-- TrimTimeline.LaneTop -->
@@ -523,6 +831,9 @@
                                 Foreground="{DynamicResource DiscordTrack}" ValueChanged="Volume_ValueChanged" MouseDoubleClick="DiscordVol_DoubleClick"/>
                     </DockPanel>
                 </StackPanel>
+                <!-- "New" look: what the export will be, in the row of the time marks -->
+                <TextBlock x:Name="InfoExportLine" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,6" Style="{StaticResource Muted}" FontSize="12"
+                           ToolTip="What Export for Discord will make of the part inside the frame"/>
             </Grid>
 
             <!-- Controls: trim tools left, transport centred, mix + export right -->
@@ -599,6 +910,91 @@
                 </StackPanel>
             </Grid>
 
+            <!-- "New" look: the one row under the video, and the game's other clips on the right -->
+            <Grid x:Name="InfoRow" Grid.Row="2" Visibility="Collapsed" SizeChanged="PlayerPart_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <DockPanel LastChildFill="False" VerticalAlignment="Center">
+                    <Button Style="{StaticResource PillIcon}" Click="Back_Click" ToolTip="Back to library (Esc)"><local:Ico Data="{StaticResource IcoBack}"/></Button>
+                    <StackPanel x:Name="InfoText" Margin="14,0,18,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="InfoTitle" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="InfoSub" Style="{StaticResource Muted}" ToolTip="{Binding Text, ElementName=PlayerSubtitle}"/>
+                    </StackPanel>
+                    <Button Style="{StaticResource PillIcon}" Click="InfoRename_Click" ToolTip="Rename (F2)"><local:Ico Data="{StaticResource IcoPen}"/></Button>
+                    <Button Style="{StaticResource PillIcon}" Click="InfoStar_Click" Margin="10,0,0,0" ToolTip="Favorite"><local:Ico x:Name="InfoStarIcon" Data="{StaticResource IcoStar}"/></Button>
+                    <Button Style="{StaticResource PillIcon}" Click="InfoMore_Click" Margin="10,0,0,0" ToolTip="More">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Set start here" InputGestureText="I" Click="SetIn_Click"/>
+                                <MenuItem Header="Set end here" InputGestureText="O" Click="SetOut_Click"/>
+                                <MenuItem Header="Play only the trimmed part" InputGestureText="P" Click="InfoPreview_Click"/>
+                                <MenuItem Header="Remove the trim" Click="ResetTrim_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Show in folder" Click="PlayerShow_Click"/>
+                                <MenuItem Header="Delete" InputGestureText="Del" Foreground="{DynamicResource Danger}" Click="PlayerDelete_Click"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                        <local:Ico Data="{StaticResource IcoMore}"/>
+                    </Button>
+                </DockPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0">
+                    <TextBlock x:Name="InfoTime" MinWidth="56" TextAlignment="Right" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+                    <Button Style="{StaticResource BareIcon}" Margin="10,0" Click="StepBack_Click" ToolTip="Previous frame (←)" Foreground="{DynamicResource Text}"><local:Ico Data="{StaticResource IcoPrev}"/></Button>
+                    <Button Style="{StaticResource PlayBtnNew}" Width="44" Height="44" Background="White" Foreground="Black" Click="Play_Click" ToolTip="Play / pause (Space)"><local:Ico x:Name="InfoPlay" Data="{StaticResource IcoPlay}" Filled="True" Width="24" Height="24"/></Button>
+                    <Button Style="{StaticResource BareIcon}" Margin="10,0" Click="StepFwd_Click" ToolTip="Next frame (→)" Foreground="{DynamicResource Text}"><local:Ico Data="{StaticResource IcoNext}"/></Button>
+                    <TextBlock x:Name="InfoTotal" MinWidth="56" Style="{StaticResource Muted}" FontSize="17" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="InfoExport" Style="{StaticResource PillBtn}" Click="Export_Click" IsEnabled="{Binding IsEnabled, ElementName=ExportBtn}" AutomationProperties.Name="Export for Discord"
+                            ToolTip="Export the trimmed range as an MP4 under the Discord size limit (E)">
+                        <StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoExport}"/><TextBlock Text="Export for Discord" Margin="9,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                    </Button>
+                    <Button x:Name="InfoSave" Style="{StaticResource PillAccent}" Margin="10,0,0,0" Click="SaveTrim_Click" IsEnabled="{Binding IsEnabled, ElementName=SaveTrimBtn}" AutomationProperties.Name="Save trimmed clip"
+                            ToolTip="Save the trimmed range as a new clip in the library (S)" ToolTipService.ShowOnDisabled="True">
+                        <StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoCut}"/><TextBlock Text="Save trimmed clip" Margin="9,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource PillIcon}" Margin="10,0,0,0" Click="Fullscreen_Click" ToolTip="Fullscreen (F)"><local:Ico Data="{StaticResource IcoFull}"/></Button>
+                </StackPanel>
+            </Grid>
+            <Border x:Name="MorePanel" Grid.Row="1" Grid.RowSpan="2" Visibility="Collapsed" Width="272" HorizontalAlignment="Right" Margin="0,0,8,0" Padding="8,14,8,8" CornerRadius="10" Background="{DynamicResource PanelBg}">
+                <DockPanel>
+                    <TextBlock x:Name="MoreTitle" DockPanel.Dock="Top" FontSize="15" FontWeight="Bold" Margin="8,0,8,10" TextTrimming="CharacterEllipsis"/>
+                    <ListBox x:Name="MoreList" Background="Transparent" BorderThickness="0" Focusable="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel">
+                        <ListBox.Template>
+                            <ControlTemplate TargetType="ListBox"><ScrollViewer Focusable="False" CanContentScroll="True" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></ControlTemplate>
+                        </ListBox.Template>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Focusable" Value="False"/>
+                                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate></Setter.Value></Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Button x:Name="b" Style="{StaticResource NavBtn}" Click="More_Click" AutomationProperties.Name="{Binding SpokenName}">
+                                    <DockPanel Margin="0,-1">
+                                        <local:Pic Path="{Binding ThumbFile}" Width="96" Height="54" CornerRadius="5" Decode="200"/>
+                                        <StackPanel VerticalAlignment="Center" Margin="11,0,0,0">
+                                            <TextBlock x:Name="name" Text="{Binding ShortName}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding DurationText}" Style="{StaticResource Muted}" FontSize="13"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Button>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                        <Setter TargetName="b" Property="Tag" Value="on"/>
+                                        <Setter TargetName="name" Property="Foreground" Value="{DynamicResource Accent}"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
             <!-- Export panel (shown while exporting and afterwards) -->
             <Border x:Name="ExportPanel" Grid.Row="4" Visibility="Collapsed" Margin="8,0,8,8" Padding="14"
                     Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10">
@@ -653,6 +1049,33 @@
             </Border>
         </Grid>
 
+        <!-- ================= "New" look: title row and the panel on the left ================= -->
+        <Grid x:Name="NewHeader" Height="56" VerticalAlignment="Top" Visibility="Collapsed" Margin="16,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="SearchColumn" Width="440"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Replay Recorder" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <TextBox x:Name="NewSearch" Grid.Column="1" Style="{StaticResource SearchPill}" Text="{Binding Text, ElementName=SearchBox, UpdateSourceTrigger=PropertyChanged}" GotKeyboardFocus="NewSearch_Focus"
+                     AutomationProperties.Name="Search clips" WindowChrome.IsHitTestVisibleInChrome="True"/>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,138,0">
+                <Border x:Name="RecStatus" Background="Transparent" Margin="0,0,10,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="RecDot" Width="8" Height="8" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="RecText" FontSize="14" FontWeight="Medium" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+                <Button Style="{StaticResource BareIcon}" Click="OpenFolder_Click" ToolTip="{Binding Text, ElementName=StorageText}" ToolTipService.ShowDuration="20000" AutomationProperties.Name="Open clips folder" WindowChrome.IsHitTestVisibleInChrome="True"><local:Ico Data="{StaticResource IcoFolder}"/></Button>
+                <Button Style="{StaticResource BareIcon}" Click="Settings_Click" ToolTip="{Binding ToolTip, ElementName=SettingsBtn}" AutomationProperties.Name="Settings" WindowChrome.IsHitTestVisibleInChrome="True"><local:Ico Data="{StaticResource IcoSettings}"/></Button>
+            </StackPanel>
+        </Grid>
+        <Border x:Name="NewNav" Visibility="Collapsed" HorizontalAlignment="Left" CornerRadius="10" Background="{DynamicResource PanelBg}">
+            <ScrollViewer x:Name="NavScroll" VerticalScrollBarVisibility="Hidden" Focusable="False"><StackPanel x:Name="NavItems"/></ScrollViewer>
+        </Border>
+
+        <Border x:Name="SettingsHost" Visibility="Collapsed" Margin="264,56,8,8" CornerRadius="10" Background="{DynamicResource PanelBg}"/>
+
         <!-- ================= Undo after delete ================= -->
         <Border x:Name="UndoBar" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,24"
                 Padding="16,8,8,8" CornerRadius="8" Background="{DynamicResource CardHover}">
@@ -669,5 +1092,7 @@
             <Button x:Name="MaxBtn" Style="{StaticResource CaptionBtn}" Content="&#xE922;" Click="Maximize_Click" ToolTip="Maximize"/>
             <Button Style="{StaticResource CloseBtn}" Content="&#xE8BB;" Click="Close_Click" ToolTip="Close"/>
         </StackPanel>
+        <!-- Behind the "New" look's colour picker -->
+        <Border x:Name="Dim" Visibility="Collapsed" Background="#B0000000"/>
     </Grid>
 </Window>

@@ -18,6 +18,12 @@
     <ProjectReference Include="..\ReplayRecorder.Core\ReplayRecorder.Core.csproj" />
   </ItemGroup>
 
+  <!-- Figtree (SIL Open Font License): the licence ships next to the app and inside it -->
+  <ItemGroup>
+    <Resource Include="Fonts\*.ttf" />
+    <Content Include="Fonts\OFL.txt" Link="Figtree-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
   </ItemGroup>

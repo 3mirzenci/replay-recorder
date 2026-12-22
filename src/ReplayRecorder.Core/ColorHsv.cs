@@ -3,6 +3,9 @@ namespace ReplayRecorder.Core;
 /// <summary>Hue (0-360), saturation and brightness (0-1) to and from RGB, for the colour picker.</summary>
 public static class ColorHsv
 {
+    /// <summary>Blue to violet: too close to Discord's own violet to tell the two sound tracks apart.</summary>
+    public static bool NearDiscord(byte r, byte g, byte b) => FromRgb(r, g, b) is { S: > 0.15, H: > 195 and < 285 };
+
     public static (byte R, byte G, byte B) ToRgb(double h, double s, double v)
     {
         h = ((h % 360) + 360) % 360 / 60;

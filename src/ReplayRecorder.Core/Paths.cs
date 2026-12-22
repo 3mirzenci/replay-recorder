@@ -6,6 +6,9 @@ public static class Paths
     // so a test library never touches the real one).
     static readonly string? Profile = Environment.GetEnvironmentVariable("REPLAYRECORDER_PROFILE");
 
+    /// <summary>A test run: its own window, no sound, nothing started with Windows.</summary>
+    public static bool IsTestProfile => Profile != null;
+
     public static string AppData { get; } = Profile != null ? Path.Combine(Profile, "roaming") :
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Replay Recorder");
 

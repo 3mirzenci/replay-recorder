@@ -26,6 +26,7 @@ sealed class TrayApp : ApplicationContext
     FileSystemWatcher? _settingsWatcher;
     System.Threading.Timer? _reloadDebounce;
     bool _paused;
+    EventWaitHandle? _bufferSignal;
 
     public TrayApp()
     {
@@ -148,6 +149,9 @@ sealed class TrayApp : ApplicationContext
     void RefreshUi()
     {
         bool running = _engine.Running && !_paused;
+        // Tells the library's status line whether clips can be saved right now.
+        if (running) _bufferSignal ??= new EventWaitHandle(false, EventResetMode.ManualReset, Updater.BufferSignal);
+        else { _bufferSignal?.Dispose(); _bufferSignal = null; }
         _tray.Icon = !running ? _iconPaused : _engine.IsRecording ? _iconRec : _iconLive;
         var status = _paused ? "Paused".T() : _engine.IsRecording ? "● Full recording in progress".T() : _engine.StatusText;
         _statusItem.Text = status;
@@ -393,7 +397,7 @@ sealed class TrayApp : ApplicationContext
 
     void Notify(string title, string detail, Color accent, Rectangle screen)
     {
-        if (_settings.ShowNotifications) Toast.Show(title, detail, accent, screen, _settings.Theme == "aurora");
+        if (_settings.ShowNotifications) Toast.Show(title, detail, accent, screen, _settings.Theme is "aurora" or "new");
     }
 
     Rectangle CaptureScreenBounds()

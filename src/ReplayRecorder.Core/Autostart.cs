@@ -23,7 +23,7 @@ public static class Autostart
 
     public static void Set(bool on)
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows() || Paths.IsTestProfile) return;
         using var k = Registry.CurrentUser.OpenSubKey(RunKey, writable: true) ?? Registry.CurrentUser.CreateSubKey(RunKey);
         if (on) k.SetValue(Name, $"\"{RecorderPath}\"");
         else k.DeleteValue(Name, false);
