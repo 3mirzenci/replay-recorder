@@ -237,6 +237,8 @@ public static class Lang
         ["Play / pause (Space)"] = "Oynat / duraklat (Boşluk)",
         ["Previous frame (←)"] = "Önceki kare (←)",
         ["Next frame (→)"] = "Sonraki kare (→)",
+        ["Back 5 seconds (Shift+←)"] = "5 saniye geri (Shift+←)",
+        ["Forward 5 seconds (Shift+→)"] = "5 saniye ileri (Shift+→)",
         ["Set start  (I)"] = "Başlangıç  (I)",
         ["Set end  (O)"] = "Bitiş  (O)",
         ["Preview trim  (P)"] = "Kırpmayı önizle  (P)",

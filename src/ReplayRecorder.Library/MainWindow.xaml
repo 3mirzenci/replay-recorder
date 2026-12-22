@@ -951,14 +951,18 @@
                         <local:Ico Data="{StaticResource IcoMore}"/>
                     </Button>
                 </DockPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0">
+                <StackPanel x:Name="InfoControls" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0">
                     <TextBlock x:Name="InfoTime" MinWidth="56" TextAlignment="Right" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
-                    <Button Style="{StaticResource BareIcon}" Margin="10,0" Click="StepBack_Click" ToolTip="Previous frame (←)" Foreground="{DynamicResource Text}"><local:Ico Data="{StaticResource IcoPrev}"/></Button>
+                    <Button Style="{StaticResource BareIcon}" Margin="10,0" Click="Back5_Click" ToolTip="Back 5 seconds (Shift+←)" Foreground="{DynamicResource Text}">
+                        <Grid><local:Ico Data="{StaticResource IcoBack5}" Width="28" Height="28"/><TextBlock Text="5" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
+                    </Button>
                     <Button Style="{StaticResource PlayBtnNew}" Width="44" Height="44" Click="Play_Click" ToolTip="Play / pause (Space)"><local:Ico x:Name="InfoPlay" Data="{StaticResource IcoPlay}" Filled="True" Width="24" Height="24"/></Button>
-                    <Button Style="{StaticResource BareIcon}" Margin="10,0" Click="StepFwd_Click" ToolTip="Next frame (→)" Foreground="{DynamicResource Text}"><local:Ico Data="{StaticResource IcoNext}"/></Button>
+                    <Button Style="{StaticResource BareIcon}" Margin="10,0" Click="Fwd5_Click" ToolTip="Forward 5 seconds (Shift+→)" Foreground="{DynamicResource Text}">
+                        <Grid><local:Ico Data="{StaticResource IcoFwd5}" Width="28" Height="28"/><TextBlock Text="5" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
+                    </Button>
                     <TextBlock x:Name="InfoTotal" MinWidth="56" Style="{StaticResource Muted}" FontSize="17" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
                 </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <StackPanel x:Name="InfoButtons" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button x:Name="InfoExport" Style="{StaticResource PillBtn}" Click="Export_Click" IsEnabled="{Binding IsEnabled, ElementName=ExportBtn}" AutomationProperties.Name="Export for Discord"
                             ToolTip="Export the trimmed range as an MP4 under the Discord size limit (E)">
                         <StackPanel Orientation="Horizontal"><local:Ico Data="{StaticResource IcoExport}"/><TextBlock Text="Export for Discord" Margin="9,0,0,0" VerticalAlignment="Center"/></StackPanel>

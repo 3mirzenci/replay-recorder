@@ -381,6 +381,8 @@ public partial class MainWindow
     void Play_Click(object sender, RoutedEventArgs e) => _mpv?.TogglePause();
     void StepBack_Click(object sender, RoutedEventArgs e) => Step(-1);
     void StepFwd_Click(object sender, RoutedEventArgs e) => Step(+1);
+    void Back5_Click(object sender, RoutedEventArgs e) => _mpv?.SeekBy(-5);
+    void Fwd5_Click(object sender, RoutedEventArgs e) => _mpv?.SeekBy(5);
     void SetIn_Click(object sender, RoutedEventArgs e) => SetIn();
     void SetOut_Click(object sender, RoutedEventArgs e) => SetOut();
     void Preview_Click(object sender, RoutedEventArgs e) => TogglePreview(PreviewToggle.IsChecked == true);

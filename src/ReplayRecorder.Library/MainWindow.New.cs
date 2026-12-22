@@ -128,27 +128,56 @@ public partial class MainWindow
     {
         bool on = App.NewLook, full = _fullscreen != null;
         double w = ActualWidth;
-        bool more = on && !full && w >= 1180, labels = w >= (more ? 1420 : 1120);
+        bool more = on && !full && w >= 1180;
         MorePanel.Visibility = more ? Visibility.Visible : Visibility.Collapsed;
+        InfoRow.Margin = new Thickness(82, 12, more ? 292 : 12, 8);
+        if (on)
+        {
+            // The labels stay while they fit beside the controls and a readable name.
+            double right = InfoButtonsWidth(true);
+            InfoControls.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double free = w - InfoRow.Margin.Left - InfoRow.Margin.Right - InfoControls.DesiredSize.Width, left = InfoRoundButtons + 150;
+            if (free < left + right) right = InfoButtonsWidth(false);
+            // The controls are centred until one of the sides needs the room.
+            InfoRow.ColumnDefinitions[0].MinWidth = Math.Clamp(free - right, 0, left);
+            InfoRow.ColumnDefinitions[2].MinWidth = right;
+        }
+        RecText.Visibility = w >= 1240 ? Visibility.Visible : Visibility.Collapsed;
+        SearchColumn.Width = new GridLength(Math.Clamp(w - 2 * 300, 300, 440));
+        VideoStage.Margin = full ? new Thickness(0) : on ? new Thickness(78, 0, more ? 290 : 8, 0) : new Thickness(30, 14, 30, 0);
+        PlaceNav();
+    }
+
+    /// <summary>The name's round buttons: 3 of 42 px, 10 apart, 18 after the name.</summary>
+    const double InfoRoundButtons = 3 * 42 + 2 * 10 + 18;
+
+    /// <summary>Shows or hides the labels of the two buttons on the right; returns the width all buttons there need.</summary>
+    double InfoButtonsWidth(bool labels)
+    {
         foreach (var b in new[] { InfoExport, InfoSave })
         {
             ((StackPanel)b.Content).Children[1].Visibility = labels ? Visibility.Visible : Visibility.Collapsed;
             b.Width = labels ? double.NaN : 42;
             b.Padding = new Thickness(labels ? 16 : 0, 0, labels ? 16 : 0, 0);
         }
-        InfoRow.ColumnDefinitions[2].Width = w < 1060 ? GridLength.Auto : new GridLength(1, GridUnitType.Star); // centred controls would leave no room for the name
-        RecText.Visibility = w >= 1240 ? Visibility.Visible : Visibility.Collapsed;
-        SearchColumn.Width = new GridLength(Math.Clamp(w - 2 * 300, 300, 440));
-        VideoStage.Margin = full ? new Thickness(0) : on ? new Thickness(78, 0, more ? 290 : 8, 0) : new Thickness(30, 14, 30, 0);
-        InfoRow.Margin = new Thickness(82, 12, more ? 292 : 12, 8);
-        PlaceNav();
+        InfoButtons.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return InfoButtons.DesiredSize.Width;
     }
 
     void PlayerPart_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         PlaceNav();
-        // The name gives way, never the four round buttons (42 px, 10 apart) beside it.
-        InfoText.MaxWidth = Math.Max(0, InfoRow.ColumnDefinitions[0].ActualWidth - 3 * 42 - 2 * 10 - 18);
+        FitName();
+    }
+
+    /// <summary>The name gives way, never the round buttons beside it: first "Sunday, 02:35" for "Sunday night, 02:35", then "…".</summary>
+    void FitName()
+    {
+        if (_current == null) return;
+        double room = InfoText.MaxWidth = Math.Max(0, InfoRow.ColumnDefinitions[0].ActualWidth - InfoRoundButtons);
+        InfoTitle.Text = _current.RowName;
+        InfoTitle.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        if (InfoTitle.DesiredSize.Width > room) InfoTitle.Text = _current.ShortName;
     }
 
     /// <summary>With a clip open the panel on the left is a strip of icons as tall as the video and the row under it.</summary>
@@ -455,7 +484,8 @@ public partial class MainWindow
     void ShowClipInfo(ClipItem c)
     {
         if (!App.NewLook) return;
-        InfoTitle.Text = c.RowName;
+        FitNew(); // the labels may be in another language since
+        FitName();
         InfoTitle.ToolTip = c.Title;
         InfoSub.Text = $"{c.Game}, {c.SizeText}";
         InfoStarIcon.Filled = c.IsFavorite;
